@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --ground: #f6f4ef;
+  --surface: #ffffff;
+  --surface-subtle: #faf8f4;
+  --ink: #1c1b18;
+  --ink-muted: #666158;
+  --ink-faint: #969084;
+  --border: #e6e2d8;
+  --border-strong: #d4cfc3;
+  --accent: #b9382c;
+  --accent-hover: #9e2e24;
+  --accent-tint: #fbf1f0;
+  --positive: #1e7a4c;
+  --positive-tint: #eef8f2;
+  --warning: #a16207;
+  --warning-tint: #fef9ec;
+  --nav-active: #eae6dc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--ground);
+  color: var(--ink);
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-jp {
+  font-family: 'Noto Sans JP', 'Be Vietnam Pro', sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+ruby rt {
+  font-size: 0.44em;
+  color: var(--ink-muted);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d8d3c8;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #bcb6a9;
+}

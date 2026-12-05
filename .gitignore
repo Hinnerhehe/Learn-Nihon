@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+server/dist/
+web/dist/
+*.tsbuildinfo
+
+# Local study decks, audio cache & progress
+data/decks/*.json
+!data/decks/.gitkeep
+data/tts-cache/
+
+# Environment & secrets
+.env
+.env.*
+auth.json
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.taste-skill/
