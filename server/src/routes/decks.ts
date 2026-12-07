@@ -8,9 +8,11 @@ import {
   listDecks,
   recordCardReview,
   resetDeckProgress,
+  saveDeck,
   updateDeck,
 } from '../storage/decks.js';
 import { QuizCardSchema } from '../types.js';
+import { enrichCardsWithReadings } from '../utils/japaneseReading.js';
 
 export const decksRouter = Router();
 
@@ -18,13 +20,23 @@ decksRouter.get('/', (_req, res) => {
   res.json({ decks: listDecks() });
 });
 
-decksRouter.get('/:id', (req, res) => {
-  const deck = getDeck(req.params.id);
-  if (!deck) {
-    res.status(404).json({ error: 'Không tìm thấy bộ bài học.' });
-    return;
+decksRouter.get('/:id', async (req, res, next) => {
+  try {
+    const deck = getDeck(req.params.id);
+    if (!deck) {
+      res.status(404).json({ error: 'Không tìm thấy bộ bài học.' });
+      return;
+    }
+    const { cards, changed } = await enrichCardsWithReadings(deck.cards);
+    if (changed) {
+      const updated = saveDeck({ ...deck, cards });
+      res.json(updated);
+      return;
+    }
+    res.json(deck);
+  } catch (err) {
+    next(err);
   }
-  res.json(deck);
 });
 
 const CreateDeckSchema = z.object({
@@ -50,11 +62,13 @@ const CreateDeckSchema = z.object({
     .min(1),
 });
 
-decksRouter.post('/', (req, res, next) => {
+decksRouter.post('/', async (req, res, next) => {
   try {
     const parsed = CreateDeckSchema.parse(req.body);
-    const deck = createDeck(parsed);
-    res.status(201).json(deck);
+    const created = createDeck(parsed);
+    const { cards, changed } = await enrichCardsWithReadings(created.cards);
+    const finalDeck = changed ? saveDeck({ ...created, cards }) : created;
+    res.status(201).json(finalDeck);
   } catch (err) {
     next(err);
   }

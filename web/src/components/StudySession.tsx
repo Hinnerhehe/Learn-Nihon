@@ -15,7 +15,13 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Deck, QuizCard } from '../types';
-import { compareJapaneseAnswer } from '../utils/japanese';
+import {
+  compareJapaneseAnswer,
+  convertRomajiAtCaret,
+  finalizeRomajiInput,
+  getSavedRomajiIme,
+  setSavedRomajiIme,
+} from '../utils/japanese';
 import {
   getSavedRate,
   getSavedVoice,
@@ -69,6 +75,8 @@ export function StudySession({
 
   // Typing mode state
   const [typedAnswer, setTypedAnswer] = useState('');
+  const [romajiIme, setRomajiIme] = useState<boolean>(() => getSavedRomajiIme());
+  const isComposingRef = useRef(false);
   const [checkResult, setCheckResult] = useState<{
     exact: boolean;
     matchedReading: boolean;
@@ -167,10 +175,30 @@ export function StudySession({
     [currentCard, grading, onRecordReview],
   );
 
+  const handleTypingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    if (!romajiIme || isComposingRef.current) {
+      setTypedAnswer(raw);
+      return;
+    }
+    const caret = e.target.selectionStart;
+    const { value, nextCaret } = convertRomajiAtCaret(raw, caret);
+    setTypedAnswer(value);
+    requestAnimationFrame(() => {
+      if (inputRef.current && document.activeElement === inputRef.current) {
+        inputRef.current.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  };
+
   const handleCheckTyping = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentCard) return;
-    const res = compareJapaneseAnswer(typedAnswer, currentCard.example_jp, currentCard.example_reading);
+    const finalTyped = romajiIme ? finalizeRomajiInput(typedAnswer) : typedAnswer;
+    if (finalTyped !== typedAnswer) {
+      setTypedAnswer(finalTyped);
+    }
+    const res = compareJapaneseAnswer(finalTyped, currentCard.example_jp, currentCard.example_reading);
     setCheckResult(res);
     setRevealed(true);
     void speakJapanese(currentCard.example_jp, { rate: speechRate, voice });
@@ -535,13 +563,82 @@ export function StudySession({
                 {/* Typing mode input */}
                 {quizMode === 'typing' && (
                   <form onSubmit={handleCheckTyping} className="mt-5">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <span className="text-[var(--ink-faint)]">
+                        {romajiIme
+                          ? 'Gõ bàn phím thường (chữ thường → ひらがな · chữ HOA → カタカナ · nn → ん)'
+                          : 'Đang dùng bàn phím tiếng Nhật (IME) của máy'}
+                      </span>
+                      <div className="inline-flex overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] text-[11.5px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRomajiIme(true);
+                            setSavedRomajiIme(true);
+                            inputRef.current?.focus();
+                          }}
+                          className={`px-2 py-0.5 ${
+                            romajiIme
+                              ? 'bg-[var(--nav-active)] font-medium text-[var(--ink)]'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                          }`}
+                          title="Tự động chuyển Romaji sang Hiragana/Katakana khi gõ bàn phím thường"
+                        >
+                          Romaji → あ/ア
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRomajiIme(false);
+                            setSavedRomajiIme(false);
+                            inputRef.current?.focus();
+                          }}
+                          className={`border-l border-[var(--border)] px-2 py-0.5 ${
+                            !romajiIme
+                              ? 'bg-[var(--nav-active)] font-medium text-[var(--ink)]'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                          }`}
+                          title="Tắt tự động chuyển để dùng bàn phím IME của Windows"
+                        >
+                          IME máy
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         ref={inputRef}
                         type="text"
+                        lang="ja"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         value={typedAnswer}
-                        onChange={(e) => setTypedAnswer(e.target.value)}
-                        placeholder="Gõ câu tiếng Nhật tương ứng (Kanji hoặc Hiragana)..."
+                        onChange={handleTypingChange}
+                        onCompositionStart={() => {
+                          isComposingRef.current = true;
+                        }}
+                        onCompositionEnd={(e) => {
+                          isComposingRef.current = false;
+                          if (romajiIme) {
+                            const target = e.currentTarget;
+                            const { value, nextCaret } = convertRomajiAtCaret(
+                              target.value,
+                              target.selectionStart,
+                            );
+                            setTypedAnswer(value);
+                            requestAnimationFrame(() => {
+                              if (inputRef.current && document.activeElement === inputRef.current) {
+                                inputRef.current.setSelectionRange(nextCaret, nextCaret);
+                              }
+                            });
+                          }
+                        }}
+                        placeholder={
+                          romajiIme
+                            ? 'Gõ Romaji (VD: inuwokatteimasu → いぬをかっています)...'
+                            : 'Gõ câu tiếng Nhật tương ứng (Kanji hoặc Hiragana)...'
+                        }
                         className="font-jp h-10 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 text-[15px] text-[var(--ink)] placeholder:font-sans placeholder:text-[13.5px] placeholder:text-[var(--ink-faint)] focus:border-[var(--ink)] focus:bg-[var(--surface)] focus:outline-none"
                       />
                       <button

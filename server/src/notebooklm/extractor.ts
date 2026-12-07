@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { QuizCard, RawExtractedCard, RawExtractedCardSchema } from '../types.js';
+import { enrichCardsWithReadings } from '../utils/japaneseReading.js';
 import { querySource } from './client.js';
 
 /** Strip NotebookLM inline citation markers like [1], [1, 2], [1-3], 【1】 */
@@ -188,7 +189,7 @@ export async function extractQuizFromSource(
     }
   }
 
-  const cards: QuizCard[] = Array.from(deduped.values()).map((c) => ({
+  const rawCards: QuizCard[] = Array.from(deduped.values()).map((c) => ({
     ...c,
     id: crypto.randomUUID(),
     status: 'new',
@@ -196,6 +197,8 @@ export async function extractQuizFromSource(
     wrongCount: 0,
     lastReviewedAt: null,
   }));
+
+  const { cards } = await enrichCardsWithReadings(rawCards);
 
   return {
     cards,

@@ -1,31 +1,93 @@
-/** Normalize Japanese sentence for comparison (ignore punctuation & whitespace) */
+import { toHiragana, toKana } from 'wanakana';
+
+const ROMAJI_IME_KEY = 'kotoba.typing.romajiIme';
+
+export function getSavedRomajiIme(): boolean {
+  if (typeof window === 'undefined') return true;
+  const v = window.localStorage.getItem(ROMAJI_IME_KEY);
+  return v === null ? true : v === 'true';
+}
+
+export function setSavedRomajiIme(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(ROMAJI_IME_KEY, String(enabled));
+}
+
+/**
+ * Live Romaji -> Kana conversion while typing:
+ * - lowercase romaji -> Hiragana (e.g. "inuwokatteimasu" -> "いぬをかっています")
+ * - UPPERCASE romaji -> Katakana (e.g. "GOMI" -> "ゴミ", "BASU" -> "バス")
+ * - Preserves cursor position cleanly even when editing in the middle of a sentence.
+ */
+export function convertRomajiAtCaret(
+  rawValue: string,
+  caretPos: number | null,
+): { value: string; nextCaret: number } {
+  const pos = caretPos ?? rawValue.length;
+  const before = rawValue.slice(0, pos);
+  const after = rawValue.slice(pos);
+  const convertedBefore = toKana(before, { IMEMode: true });
+  return {
+    value: convertedBefore + after,
+    nextCaret: convertedBefore.length,
+  };
+}
+
+/** Finalize any trailing 'n' -> 'ん' or pending romaji when submitting */
+export function finalizeRomajiInput(text: string): string {
+  return toKana(text, { IMEMode: false });
+}
+
+function toHalfWidthDigits(text: string): string {
+  return text.replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
+/** Normalize Japanese sentence for comparison (ignore punctuation, whitespace & full-width digits) */
 export function normalizeJapanese(text: string): string {
-  return text
+  return toHalfWidthDigits(text)
     .replace(/[\s\u3000。、.,!?！？「」『』()（）・〜～]/g, '')
     .trim();
 }
 
-/** Check if user's typed answer matches either Kanji sentence or pure Hiragana reading */
+/** Normalize both Hiragana & Katakana into Hiragana for reading-based comparison */
+function normalizeToHiragana(text: string): string {
+  const clean = normalizeJapanese(text);
+  return toHiragana(clean, { passRomaji: true });
+}
+
+/** Check if user's typed answer matches Kanji sentence OR Hiragana/Katakana reading */
 export function compareJapaneseAnswer(
   typed: string,
   targetJp: string,
   targetReading?: string,
 ): { exact: boolean; matchedReading: boolean; similarity: number } {
-  const a = normalizeJapanese(typed);
-  const b = normalizeJapanese(targetJp);
-  const r = targetReading ? normalizeJapanese(targetReading) : '';
+  const finalized = finalizeRomajiInput(typed);
+  const aRaw = normalizeJapanese(finalized);
+  const bRaw = normalizeJapanese(targetJp);
 
-  if (!a) return { exact: false, matchedReading: false, similarity: 0 };
-  if (a === b) return { exact: true, matchedReading: false, similarity: 1 };
-  if (r && a === r) return { exact: true, matchedReading: true, similarity: 1 };
+  if (!aRaw) return { exact: false, matchedReading: false, similarity: 0 };
+  if (aRaw === bRaw) return { exact: true, matchedReading: false, similarity: 1 };
 
-  // Compute simple character overlap / Levenshtein ratio against best target
-  const simJp = levenshteinSimilarity(a, b);
-  const simRd = r ? levenshteinSimilarity(a, r) : 0;
+  const aHira = normalizeToHiragana(finalized);
+  const bHira = normalizeToHiragana(targetJp);
+  const rHira = targetReading ? normalizeToHiragana(targetReading) : '';
+
+  if (aHira === bHira) {
+    return { exact: true, matchedReading: false, similarity: 1 };
+  }
+  if (rHira && aHira === rHira) {
+    return { exact: true, matchedReading: true, similarity: 1 };
+  }
+
+  const simJp = levenshteinSimilarity(aRaw, bRaw);
+  const simJpHira = levenshteinSimilarity(aHira, bHira);
+  const simRd = rHira ? levenshteinSimilarity(aHira, rHira) : 0;
+  const best = Math.max(simJp, simJpHira, simRd);
+
   return {
     exact: false,
-    matchedReading: simRd > simJp,
-    similarity: Math.max(simJp, simRd),
+    matchedReading: simRd >= Math.max(simJp, simJpHira) && simRd > 0,
+    similarity: best,
   };
 }
 
