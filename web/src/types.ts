@@ -132,3 +132,42 @@ export interface KanjiStudyBatch {
   items: KanjiItem[];
   distractorPool: Array<{ kanji: string; hanViet: string; onyomi: string[]; kunyomi: string[] }>;
 }
+
+export interface GrammarExample {
+  jp: string;
+  reading: string;
+  vi: string;
+}
+
+export interface GrammarPoint {
+  id: string;
+  order: number;
+  pattern: string;
+  meaning: string;
+  formation: string;
+  usage: string;
+  tip: string;
+  examples: GrammarExample[];
+  mastered: boolean;
+}
+
+export interface GrammarLesson {
+  id: string;
+  lessonNumber: number;
+  title: string;
+  theme: string;
+  youtubeId: string;
+  youtubeUrl: string;
+  points: GrammarPoint[];
+  totalPoints: number;
+  masteredPoints: number;
+}
+
+export interface GrammarLessonsResponse {
+  source: string;
+  playlistUrl: string;
+  totalPoints: number;
+  masteredPoints: number;
+  completedLessons: number;
+  lessons: GrammarLesson[];
+}

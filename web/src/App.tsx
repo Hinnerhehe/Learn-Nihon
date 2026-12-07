@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { DeckEditor } from './components/DeckEditor';
 import { DeckLibrary } from './components/DeckLibrary';
+import { GrammarHub } from './components/GrammarHub';
 import { ImportFlow } from './components/ImportFlow';
 import { KanjiLibrary } from './components/KanjiLibrary';
 import { KanjiStudy, KanjiStudyMode } from './components/KanjiStudy';
@@ -13,6 +14,7 @@ import {
   Deck,
   DeckSummary,
   ExtractionDraft,
+  GrammarLessonsResponse,
   KanjiLessonsResponse,
   KanjiStudyBatch,
   QuizCard,
@@ -34,6 +36,9 @@ export function App() {
   const [loadingKanji, setLoadingKanji] = useState(true);
   const [kanjiBatch, setKanjiBatch] = useState<KanjiStudyBatch | null>(null);
   const [kanjiInitialMode, setKanjiInitialMode] = useState<KanjiStudyMode>('flashcard');
+
+  const [grammarData, setGrammarData] = useState<GrammarLessonsResponse | null>(null);
+  const [loadingGrammar, setLoadingGrammar] = useState(true);
 
   const [activeDeck, setActiveDeck] = useState<Deck | null>(null);
   const [draft, setDraft] = useState<ExtractionDraft | null>(null);
@@ -82,19 +87,30 @@ export function App() {
     }
   }, []);
 
+  const refreshGrammar = useCallback(async () => {
+    setLoadingGrammar(true);
+    try {
+      const res = await api.listGrammarLessons();
+      setGrammarData(res);
+    } finally {
+      setLoadingGrammar(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshAuth();
     void refreshDecks();
     void refreshKanji();
-  }, [refreshAuth, refreshDecks, refreshKanji]);
+    void refreshGrammar();
+  }, [refreshAuth, refreshDecks, refreshKanji, refreshGrammar]);
 
-  // '/' shortcut focuses search bar when on Library or Kanji screen
+  // '/' shortcut focuses search bar when on Library, Kanji, or Grammar screen
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
       if (inField) return;
-      if (e.key === '/' && (activeTab === 'library' || activeTab === 'kanji')) {
+      if (e.key === '/' && (activeTab === 'library' || activeTab === 'kanji' || activeTab === 'grammar')) {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -233,7 +249,18 @@ export function App() {
     showToast('Đã đặt lại tiến độ Kanji.');
   };
 
-  const showSearchInTopBar = activeTab === 'library' || activeTab === 'kanji';
+  // Grammar handlers
+  const handleToggleGrammarPoint = async (pointId: string, mastered: boolean) => {
+    await api.toggleGrammarPoint(pointId, mastered);
+    await refreshGrammar();
+  };
+
+  const handleToggleGrammarLesson = async (lessonNumber: number, mastered: boolean) => {
+    const updated = await api.toggleGrammarLesson(lessonNumber, mastered);
+    setGrammarData(updated);
+  };
+
+  const showSearchInTopBar = activeTab === 'library' || activeTab === 'kanji' || activeTab === 'grammar';
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--ground)] lg:flex-row">
@@ -282,7 +309,9 @@ export function App() {
                   placeholder={
                     activeTab === 'kanji'
                       ? 'Tìm bài Kanji, chữ Hán hoặc âm Hán Việt (VD: 家族, GIA)...'
-                      : 'Tìm nhanh bài học hoặc từ vựng (VD: Bài 32, 診ます)...'
+                      : activeTab === 'grammar'
+                        ? 'Tìm mẫu ngữ pháp hoặc số bài (VD: んです, bị động, Bài 37)...'
+                        : 'Tìm nhanh bài học hoặc từ vựng (VD: Bài 32, 診ます)...'
                   }
                   className="h-8 w-full rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] pr-12 pl-9 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--ink)] focus:outline-none"
                 />
@@ -351,6 +380,18 @@ export function App() {
                 onBack={() => setActiveTab('kanji')}
                 onRecordReview={handleRecordKanjiReview}
                 onResetProgress={handleResetKanjiProgress}
+              />
+            )}
+
+            {activeTab === 'grammar' && (
+              <GrammarHub
+                data={grammarData}
+                loading={loadingGrammar}
+                searchQuery={searchQuery}
+                decks={decks}
+                onTogglePoint={handleToggleGrammarPoint}
+                onToggleLessonAll={handleToggleGrammarLesson}
+                onOpenMatchingDeck={(deckId) => void openDeckForStudy(deckId)}
               />
             )}
 

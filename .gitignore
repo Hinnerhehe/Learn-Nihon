@@ -6,10 +6,11 @@ server/dist/
 web/dist/
 *.tsbuildinfo
 
-# Local study decks, kanji data/progress & audio cache
+# Local study decks, kanji/grammar progress & audio cache
 data/decks/*.json
 !data/decks/.gitkeep
 data/kanji/*.json
+data/grammar/progress.json
 data/tts-cache/
 
 # Environment & secrets

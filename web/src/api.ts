@@ -3,6 +3,7 @@ import {
   Deck,
   DeckSummary,
   ExtractionDraft,
+  GrammarLessonsResponse,
   KanjiLessonsResponse,
   KanjiStudyBatch,
   NotebookDetail,
@@ -95,5 +96,18 @@ export const api = {
     request<{ ok: boolean }>('/api/kanji/reset', {
       method: 'POST',
       body: JSON.stringify({ lessonIds }),
+    }),
+
+  // Grammar N4
+  listGrammarLessons: () => request<GrammarLessonsResponse>('/api/grammar/lessons'),
+  toggleGrammarPoint: (pointId: string, mastered: boolean) =>
+    request<{ pointId: string; mastered: boolean }>('/api/grammar/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ pointId, mastered }),
+    }),
+  toggleGrammarLesson: (lessonNumber: number, mastered: boolean) =>
+    request<GrammarLessonsResponse>(`/api/grammar/lessons/${lessonNumber}/toggle-all`, {
+      method: 'POST',
+      body: JSON.stringify({ mastered }),
     }),
 };

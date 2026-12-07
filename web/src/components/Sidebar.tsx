@@ -1,7 +1,7 @@
-import { BookOpen, Download, GraduationCap, Languages, RefreshCw, X } from 'lucide-react';
+import { BookOpen, Download, FileText, GraduationCap, Languages, RefreshCw, X } from 'lucide-react';
 import { AuthStatus } from '../types';
 
-export type NavTab = 'library' | 'kanji' | 'kanji-study' | 'import' | 'study' | 'editor';
+export type NavTab = 'library' | 'kanji' | 'kanji-study' | 'grammar' | 'import' | 'study' | 'editor';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -73,6 +73,11 @@ export function Sidebar({
       id: 'kanji',
       label: 'Kanji N4',
       icon: Languages,
+    },
+    {
+      id: 'grammar',
+      label: 'Ngữ pháp N4',
+      icon: FileText,
     },
     {
       id: 'import',
