@@ -1,4 +1,14 @@
-import { AuthStatus, Deck, DeckSummary, ExtractionDraft, NotebookDetail, NotebookSummary, QuizCard } from './types';
+import {
+  AuthStatus,
+  Deck,
+  DeckSummary,
+  ExtractionDraft,
+  KanjiLessonsResponse,
+  KanjiStudyBatch,
+  NotebookDetail,
+  NotebookSummary,
+  QuizCard,
+} from './types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -65,4 +75,25 @@ export const api = {
   deleteDeck: (deckId: string) =>
     request<{ deleted: boolean }>(`/api/decks/${encodeURIComponent(deckId)}`, { method: 'DELETE' }),
   exportCsvUrl: (deckId: string) => `/api/decks/${encodeURIComponent(deckId)}/export.csv`,
+
+  // Kanji N4
+  listKanjiLessons: () => request<KanjiLessonsResponse>('/api/kanji/lessons'),
+  getKanjiStudyBatch: (lessonIds: string[]) =>
+    request<KanjiStudyBatch>('/api/kanji/study-batch', {
+      method: 'POST',
+      body: JSON.stringify({ lessonIds }),
+    }),
+  reviewKanji: (kanji: string, result: 'known' | 'forgot') =>
+    request<{ kanji: string; progress: { status: string; correctCount: number; wrongCount: number; lastReviewedAt: string | null } }>(
+      '/api/kanji/review',
+      {
+        method: 'POST',
+        body: JSON.stringify({ kanji, result }),
+      },
+    ),
+  resetKanjiProgress: (lessonIds: string[]) =>
+    request<{ ok: boolean }>('/api/kanji/reset', {
+      method: 'POST',
+      body: JSON.stringify({ lessonIds }),
+    }),
 };

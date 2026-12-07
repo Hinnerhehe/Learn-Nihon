@@ -1,22 +1,41 @@
 @import "tailwindcss";
 
 :root {
-  --ground: #f6f4ef;
+  /* Framed-sheet palette (cool architectural paper + Aizome teal-blue data hue) */
+  --ground: #f8fafb;
   --surface: #ffffff;
-  --surface-subtle: #faf8f4;
-  --ink: #1c1b18;
-  --ink-muted: #666158;
-  --ink-faint: #969084;
-  --border: #e6e2d8;
-  --border-strong: #d4cfc3;
-  --accent: #b9382c;
-  --accent-hover: #9e2e24;
-  --accent-tint: #fbf1f0;
-  --positive: #1e7a4c;
-  --positive-tint: #eef8f2;
-  --warning: #a16207;
-  --warning-tint: #fef9ec;
-  --nav-active: #eae6dc;
+  --surface-subtle: #f4f6f8;
+  --raised: #f4f6f8;
+  --nav-active: #e9ecef;
+
+  /* Text tiers — every tier passes >= 4.5:1 WCAG contrast on white & ground */
+  --ink: #131416;
+  --ink-muted: #52565b;
+  --ink-faint: #62666c;
+
+  /* Hairlines & controls */
+  --border: #e6e9ec;
+  --rule: #eff1f3;
+  --border-strong: #cbd0d6;
+
+  /* Data & semantic hues (budget < 3% of pixels) */
+  --primary: #131416;
+  --primary-hover: #272a2e;
+  --accent: #1b6c80;
+  --accent-hover: #155666;
+  --accent-tint: #eaf5f8;
+  --accent-border: #bce0e8;
+
+  --positive: #1e7b4f;
+  --positive-tint: #dcfae5;
+  --positive-ink: #063b20;
+
+  --negative: #c4242a;
+  --negative-tint: #ffedea;
+  --negative-ink: #831c1e;
+
+  --warning: #92400e;
+  --warning-tint: #fffbeb;
 }
 
 * {
@@ -26,32 +45,51 @@
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
   margin: 0;
   padding: 0;
   background-color: var(--ground);
   color: var(--ink);
-  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  font-family: 'IBM Plex Sans', Inter, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-jp {
-  font-family: 'Noto Sans JP', 'Be Vietnam Pro', sans-serif;
+  font-family: 'Noto Sans JP', 'IBM Plex Sans', sans-serif;
 }
 
-.font-mono-num {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+/* Tabular figures in the main sans face (clean digits without terminal slashed zeros) */
+.tabular-nums,
+.num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Tactile physical keycap style for keyboard shortcuts */
+kbd.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 ruby rt {
   font-size: 0.44em;
   color: var(--ink-muted);
   font-weight: 400;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
-/* Custom thin scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -62,10 +100,10 @@ ruby rt {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d8d3c8;
+  background: #cfd5dc;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #bcb6a9;
+  background: #b3bcc6;
 }

@@ -29,9 +29,16 @@ export function summarizeDeck(deck: Deck): DeckSummary {
     else newCards += 1;
   }
 
+  const previewVocab = deck.cards
+    .slice(0, 6)
+    .map((c) => c.vocab_jp.trim())
+    .filter(Boolean);
+
   return {
     id: deck.id,
     title: deck.title,
+    lessonNumber: extractLessonNumber(deck.title),
+    previewVocab,
     notebookId: deck.notebookId,
     notebookTitle: deck.notebookTitle,
     sourceId: deck.sourceId,
@@ -44,6 +51,16 @@ export function summarizeDeck(deck: Deck): DeckSummary {
     learningCards,
     newCards,
   };
+}
+
+function extractLessonNumber(title: string): number | null {
+  const normalized = title.replace(/[０-９]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
+  const match = normalized.match(/(?:bài|bai|lesson|第)\s*(\d+)/i);
+  if (match) return Number(match[1]);
+  const fallback = normalized.match(/(\d+)/);
+  return fallback ? Number(fallback[1]) : null;
 }
 
 export function listDecks(): DeckSummary[] {
@@ -63,7 +80,16 @@ export function listDecks(): DeckSummary[] {
     }
   }
 
-  return summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return summaries.sort((a, b) => {
+    const numA = extractLessonNumber(a.title);
+    const numB = extractLessonNumber(b.title);
+    if (numA !== null && numB !== null && numA !== numB) {
+      return numA - numB;
+    }
+    if (numA !== null && numB === null) return -1;
+    if (numA === null && numB !== null) return 1;
+    return a.title.localeCompare(b.title, 'vi', { numeric: true });
+  });
 }
 
 export function getDeck(id: string): Deck | null {

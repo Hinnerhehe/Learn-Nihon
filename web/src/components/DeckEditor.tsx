@@ -98,7 +98,7 @@ export function DeckEditor({
             {mode === 'draft' ? 'Duyệt kết quả trích xuất trước khi lưu' : 'Chỉnh sửa bộ thẻ bài học'}
           </h1>
           <p className="mt-0.5 text-[13.5px] text-[var(--ink-muted)]">
-            <span className="font-mono-num font-medium text-[var(--ink)]">{cards.length}</span> thẻ
+            <span className="num font-medium text-[var(--ink)]">{cards.length}</span> thẻ
             {meta?.notebookTitle ? ` · Nguồn: ${meta.notebookTitle}` : ''}
             {meta?.passes ? ` · Đã quét ${meta.passes} lượt` : ''}
           </p>
@@ -129,7 +129,7 @@ export function DeckEditor({
             type="button"
             disabled={saving}
             onClick={() => void handleSave(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--primary)] px-3.5 text-[13px] font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>Lưu & Học ngay</span>
@@ -171,7 +171,7 @@ export function DeckEditor({
           <tbody className="divide-y divide-[var(--border)]">
             {cards.map((card, idx) => (
               <tr key={card.id} className="align-top hover:bg-[#fcfbf8]">
-                <td className="font-mono-num py-3 pl-3 pr-2 text-right text-[12px] text-[var(--ink-faint)]">
+                <td className="num py-3 pl-3 pr-2 text-right text-[12px] text-[var(--ink-faint)]">
                   {idx + 1}
                 </td>
 

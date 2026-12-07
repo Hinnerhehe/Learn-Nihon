@@ -31,6 +31,8 @@ export interface Deck {
 export interface DeckSummary {
   id: string;
   title: string;
+  lessonNumber: number | null;
+  previewVocab: string[];
   notebookId: string | null;
   notebookTitle: string | null;
   sourceId: string | null;
@@ -79,4 +81,54 @@ export interface ExtractionDraft {
   youtubeUrl: string | null;
   passes: number;
   cards: QuizCard[];
+}
+
+export interface KanjiCompound {
+  word: string;
+  reading: string;
+}
+
+export interface KanjiItem {
+  kanji: string;
+  order: number;
+  hanViet: string;
+  onyomi: string[];
+  kunyomi: string[];
+  mnemonic: string;
+  compounds: KanjiCompound[];
+  exampleJp: string;
+  exampleReading: string;
+  lessonId: string;
+  lessonNumber: number;
+  lessonTitle: string;
+  status: CardStatus;
+  correctCount: number;
+  wrongCount: number;
+  lastReviewedAt: string | null;
+}
+
+export interface KanjiLessonSummary {
+  id: string;
+  lessonNumber: number;
+  title: string;
+  topicJp: string;
+  topicReading: string;
+  totalKanji: number;
+  masteredKanji: number;
+  learningKanji: number;
+  newKanji: number;
+  preview: Array<{ kanji: string; hanViet: string; status: CardStatus }>;
+}
+
+export interface KanjiLessonsResponse {
+  source: string;
+  totalKanji: number;
+  masteredKanji: number;
+  lessons: KanjiLessonSummary[];
+}
+
+export interface KanjiStudyBatch {
+  lessons: Array<{ id: string; lessonNumber: number; title: string; topicJp: string }>;
+  items: KanjiItem[];
+  distractorPool: Array<{ kanji: string; hanViet: string; onyomi: string[]; kunyomi: string[] }>;
 }

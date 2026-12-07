@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import { decksRouter } from './routes/decks.js';
+import { kanjiRouter } from './routes/kanji.js';
 import { notebooklmRouter } from './routes/notebooklm.js';
 import { ttsRouter } from './routes/tts.js';
 
@@ -23,6 +24,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/notebooklm', notebooklmRouter);
 app.use('/api/decks', decksRouter);
+app.use('/api/kanji', kanjiRouter);
 app.use('/api/tts', ttsRouter);
 
 // Serve built web app in production mode if present

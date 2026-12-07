@@ -398,18 +398,18 @@ export function StudySession({
       {/* Progress bar */}
       <div className="mt-4">
         <div className="flex items-center justify-between text-[12px] text-[var(--ink-muted)]">
-          <span className="font-mono-num">
+          <span className="num">
             {queueIds.length === 0
               ? '0 / 0 thẻ'
               : `Thẻ ${Math.min(currentIdx + 1, queueIds.length)} / ${queueIds.length}`}
           </span>
-          <span className="font-mono-num">
+          <span className="num">
             Đã thuộc toàn bài: {masteredCount}/{deck.cards.length}
           </span>
         </div>
-        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#ebe7dd]">
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--nav-active)]">
           <div
-            className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+            className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -448,19 +448,19 @@ export function StudySession({
             <div className="mt-5 grid grid-cols-2 border-y border-[var(--border)] sm:grid-cols-3">
               <div className="py-3.5 pr-4 border-r border-[var(--border)]">
                 <div className="text-[12px] text-[var(--ink-muted)]">Đã thuộc lượt này</div>
-                <div className="font-mono-num mt-1 text-[24px] text-[var(--positive)]">
+                <div className="num mt-1 text-[24px] text-[var(--positive)]">
                   {sessionKnown}
                 </div>
               </div>
               <div className="py-3.5 px-4 sm:border-r sm:border-[var(--border)]">
                 <div className="text-[12px] text-[var(--ink-muted)]">Cần ôn lại</div>
-                <div className="font-mono-num mt-1 text-[24px] text-[var(--accent)]">
+                <div className="num mt-1 text-[24px] text-[var(--negative)]">
                   {sessionForgot}
                 </div>
               </div>
               <div className="col-span-2 border-t border-[var(--border)] py-3.5 sm:col-span-1 sm:border-t-0 sm:pl-4">
                 <div className="text-[12px] text-[var(--ink-muted)]">Tổng đã thuộc toàn bài</div>
-                <div className="font-mono-num mt-1 text-[24px] text-[var(--ink)]">
+                <div className="num mt-1 text-[24px] text-[var(--ink)]">
                   {masteredCount}/{deck.cards.length}
                 </div>
               </div>
@@ -716,7 +716,7 @@ export function StudySession({
                       </div>
 
                       {/* Speed presets: 0.75x Slow / 1.0x Textbook N4 / 1.2x Native */}
-                      <div className="font-mono-num inline-flex overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] text-[11.5px]">
+                      <div className="num inline-flex overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] text-[11.5px]">
                         {(
                           [
                             { rate: 0.75 as TtsRate, label: '0.75x', tip: 'Chậm — tập nhại' },
@@ -806,10 +806,10 @@ export function StudySession({
                       setRevealed(true);
                       void speakJapanese(currentCard.example_jp, { rate: speechRate, voice });
                     }}
-                    className="inline-flex h-11 min-w-[200px] items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
+                    className="inline-flex h-11 min-w-[200px] items-center justify-center gap-2 rounded-[8px] bg-[var(--primary)] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[var(--primary-hover)]"
                   >
                     <span>Hiện đáp án</span>
-                    <kbd className="font-mono-num rounded bg-white/20 px-1.5 py-0.5 text-[11px]">
+                    <kbd className="num rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
                       Space
                     </kbd>
                   </button>
@@ -819,11 +819,11 @@ export function StudySession({
                       type="button"
                       disabled={grading}
                       onClick={() => void handleGrade('forgot')}
-                      className="inline-flex h-11 min-w-[165px] items-center justify-center gap-2 rounded-lg border border-[#dfa8a2] bg-[var(--accent-tint)] px-4 text-[14px] font-medium text-[var(--accent)] transition-colors hover:bg-[#f6e3e1] disabled:opacity-50"
+                      className="inline-flex h-11 min-w-[165px] items-center justify-center gap-2 rounded-[8px] border border-[#f3c3bd] bg-[var(--negative-tint)] px-4 text-[14px] font-medium text-[var(--negative-ink)] transition-colors hover:bg-[#fbdad5] disabled:opacity-50"
                     >
                       <X className="h-4 w-4" />
                       <span>Chưa thuộc</span>
-                      <kbd className="font-mono-num rounded bg-white/70 px-1.5 py-0.5 text-[11px] text-[var(--accent)]">
+                      <kbd className="num rounded bg-white/75 px-1.5 py-0.5 text-[11px] text-[var(--negative-ink)]">
                         1
                       </kbd>
                     </button>
@@ -832,11 +832,11 @@ export function StudySession({
                       type="button"
                       disabled={grading}
                       onClick={() => void handleGrade('known')}
-                      className="inline-flex h-11 min-w-[165px] items-center justify-center gap-2 rounded-lg bg-[var(--positive)] px-4 text-[14px] font-medium text-white transition-colors hover:bg-[#17643d] disabled:opacity-50"
+                      className="inline-flex h-11 min-w-[165px] items-center justify-center gap-2 rounded-[8px] bg-[var(--positive)] px-4 text-[14px] font-medium text-white transition-colors hover:bg-[#17643d] disabled:opacity-50"
                     >
                       <Check className="h-4 w-4" />
                       <span>Đã thuộc</span>
-                      <kbd className="font-mono-num rounded bg-white/20 px-1.5 py-0.5 text-[11px]">
+                      <kbd className="num rounded bg-white/20 px-1.5 py-0.5 text-[11px]">
                         2
                       </kbd>
                     </button>
@@ -857,24 +857,31 @@ export function StudySession({
             </div>
 
             {/* Quiet keyboard shortcut legend */}
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[12px] text-[var(--ink-faint)]">
-              <span>
-                <kbd className="font-mono-num">← / →</kbd> Câu trước / sau
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px] text-[var(--ink-muted)]">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">←</kbd>
+                <kbd className="keycap">→</kbd>
+                <span>Câu trước/sau</span>
               </span>
-              <span>
-                <kbd className="font-mono-num">Space</kbd> Lật thẻ
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">Space</kbd>
+                <span>Lật thẻ</span>
               </span>
-              <span>
-                <kbd className="font-mono-num">1</kbd> Chưa thuộc
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">1</kbd>
+                <span>Chưa thuộc</span>
               </span>
-              <span>
-                <kbd className="font-mono-num">2</kbd> Đã thuộc
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">2</kbd>
+                <span>Đã thuộc</span>
               </span>
-              <span>
-                <kbd className="font-mono-num">R</kbd> Nghe phát âm
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">R</kbd>
+                <span>Nghe đọc</span>
               </span>
-              <span>
-                <kbd className="font-mono-num">F</kbd> Bật/tắt Furigana
+              <span className="inline-flex items-center gap-1">
+                <kbd className="keycap">F</kbd>
+                <span>Furigana</span>
               </span>
             </div>
           </div>

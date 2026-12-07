@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $icoPath = Join-Path $PSScriptRoot 'kotoba.ico'
@@ -20,14 +20,14 @@ $path.AddArc($pad + $w - $r, $pad + $w - $r, $r, $r, 0, 90)
 $path.AddArc($pad, $pad + $w - $r, $r, $r, 90, 90)
 $path.CloseFigure()
 
-$bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 251, 241, 240))
-$borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 185, 56, 44), 14)
+$bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 234, 245, 248))
+$borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 27, 108, 128), 14)
 $g.FillPath($bgBrush, $path)
 $g.DrawPath($borderPen, $path)
 
 # Draw kanji seal character
 $font = New-Object System.Drawing.Font('Yu Gothic UI', 124, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-$textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 185, 56, 44))
+$textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 27, 108, 128))
 $sf = New-Object System.Drawing.StringFormat
 $sf.Alignment = [System.Drawing.StringAlignment]::Center
 $sf.LineAlignment = [System.Drawing.StringAlignment]::Center

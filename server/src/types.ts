@@ -43,6 +43,8 @@ export type Deck = z.infer<typeof DeckSchema>;
 export interface DeckSummary {
   id: string;
   title: string;
+  lessonNumber: number | null;
+  previewVocab: string[];
   notebookId: string | null;
   notebookTitle: string | null;
   sourceId: string | null;

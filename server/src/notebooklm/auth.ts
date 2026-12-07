@@ -131,6 +131,30 @@ function extractCookiesForNotebook(wsUrl: string): Promise<Record<string, string
   });
 }
 
+async function verifyCookiesHaveToken(cookies: Record<string, string>): Promise<boolean> {
+  const header = Object.entries(cookies)
+    .filter(([, v]) => typeof v === 'string' && v.length > 0)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+  if (!header) return false;
+  try {
+    const res = await fetch('https://notebook.google.com/', {
+      headers: {
+        Cookie: header,
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.url.includes('accounts.google.com') || res.url.includes('/signin')) return false;
+    const html = await res.text();
+    return html.includes('"SNlM0e":"');
+  } catch {
+    return false;
+  }
+}
+
 let syncInFlight: Promise<{ ok: boolean; cookieCount: number; updatedAt: string }> | null = null;
 
 export async function syncAuthViaBrowser(timeoutSeconds = 180): Promise<{
@@ -159,7 +183,7 @@ export async function syncAuthViaBrowser(timeoutSeconds = 180): Promise<{
         `--user-data-dir=${PROFILE_DIR}`,
         '--no-first-run',
         '--no-default-browser-check',
-        'https://notebook.google.com/',
+        'https://notebook.google.com/?authuser=0',
       ],
       { stdio: 'ignore' },
     );
@@ -169,7 +193,7 @@ export async function syncAuthViaBrowser(timeoutSeconds = 180): Promise<{
       let readyPage: CdpPageTarget | null = null;
 
       while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => setTimeout(r, 1500));
         try {
           const pages = await fetchCdpPages(debugPort);
           const candidate = pages.find(
@@ -183,13 +207,9 @@ export async function syncAuthViaBrowser(timeoutSeconds = 180): Promise<{
               Boolean(p.webSocketDebuggerUrl),
           );
           if (candidate) {
-            // Confirm Google session cookies are actually loaded (not a logged-out landing page)
-            await new Promise((r) => setTimeout(r, 1500));
             const cookies = await extractCookiesForNotebook(candidate.webSocketDebuggerUrl!);
-            const hasSession =
-              Boolean(cookies['SID'] || cookies['__Secure-1PSID'] || cookies['__Secure-3PSID']) &&
-              Object.keys(cookies).length >= 5;
-            if (hasSession) {
+            const valid = await verifyCookiesHaveToken(cookies);
+            if (valid) {
               readyPage = candidate;
               const updatedAt = new Date().toISOString();
               fs.mkdirSync(AUTH_DIR, { recursive: true });

@@ -289,7 +289,7 @@ export function ImportFlow({ authStatus, onSyncAuth, syncingAuth, onExtracted }:
                       <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">
                         {nb.title}
                       </span>
-                      <span className="font-mono-num ml-2 shrink-0 text-[12px] text-[var(--ink-faint)]">
+                      <span className="num ml-2 shrink-0 text-[12px] text-[var(--ink-muted)]">
                         {nb.sourceCount} nguồn
                       </span>
                     </button>
@@ -375,7 +375,7 @@ export function ImportFlow({ authStatus, onSyncAuth, syncingAuth, onExtracted }:
               type="button"
               disabled={!selectedSourceId || extracting || !authStatus?.connected}
               onClick={() => void handleExtractExisting()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--primary)] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {extracting ? (
                 <>
@@ -474,7 +474,7 @@ export function ImportFlow({ authStatus, onSyncAuth, syncingAuth, onExtracted }:
             <button
               type="submit"
               disabled={!youtubeUrl.trim() || extracting || !authStatus?.connected}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--primary)] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {extracting ? (
                 <>
