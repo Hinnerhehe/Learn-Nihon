@@ -4,6 +4,8 @@ node_modules/
 # Build outputs
 server/dist/
 web/dist/
+widget/dist/
+widget/src-tauri/target/
 *.tsbuildinfo
 
 # Local study decks, kanji/grammar progress & audio cache
@@ -11,6 +13,9 @@ data/decks/*.json
 !data/decks/.gitkeep
 data/kanji/*.json
 data/grammar/progress.json
+data/study-state.json
+data/puzzles/
+data/widget-settings.json
 data/tts-cache/
 
 # Environment & secrets
