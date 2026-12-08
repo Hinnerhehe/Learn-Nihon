@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { recordStudyActivity } from '../storage/activitySync.js';
 import {
   getKanjiStudyBatch,
   listKanjiLessons,
@@ -41,6 +42,7 @@ kanjiRouter.post('/review', (req, res, next) => {
   try {
     const parsed = KanjiReviewSchema.parse(req.body);
     const updated = recordKanjiReview(parsed.kanji, parsed.result);
+    recordStudyActivity('kanji', parsed.result);
     res.json({ kanji: parsed.kanji, progress: updated });
   } catch (err) {
     next(err);

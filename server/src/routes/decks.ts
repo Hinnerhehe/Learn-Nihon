@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { recordStudyActivity } from '../storage/activitySync.js';
 import {
   createDeck,
   deleteDeck,
@@ -106,6 +107,7 @@ decksRouter.post('/:id/review', (req, res, next) => {
       res.status(404).json({ error: 'Không tìm thấy bộ bài học.' });
       return;
     }
+    recordStudyActivity('vocab', parsed.result);
     res.json(updated);
   } catch (err) {
     next(err);

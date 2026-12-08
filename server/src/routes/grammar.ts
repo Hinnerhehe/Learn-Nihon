@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { recordStudyActivity } from '../storage/activitySync.js';
 import {
   listGrammarLessons,
   setGrammarLessonMastered,
@@ -21,6 +22,9 @@ grammarRouter.post('/toggle', (req, res, next) => {
   try {
     const parsed = TogglePointSchema.parse(req.body);
     const updated = setGrammarPointMastered(parsed.pointId, parsed.mastered);
+    if (parsed.mastered) {
+      recordStudyActivity('grammar', 'known');
+    }
     res.json(updated);
   } catch (err) {
     next(err);
@@ -40,6 +44,9 @@ grammarRouter.post('/lessons/:lessonNumber/toggle-all', (req, res, next) => {
     }
     const parsed = ToggleLessonSchema.parse(req.body);
     setGrammarLessonMastered(num, parsed.mastered);
+    if (parsed.mastered) {
+      recordStudyActivity('grammar', 'known');
+    }
     res.json(listGrammarLessons());
   } catch (err) {
     next(err);
