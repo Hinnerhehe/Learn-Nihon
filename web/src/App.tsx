@@ -8,7 +8,7 @@ import { ImportFlow } from './components/ImportFlow';
 import { KanjiLibrary } from './components/KanjiLibrary';
 import { KanjiStudy, KanjiStudyMode } from './components/KanjiStudy';
 import { HankoMark, NavTab, Sidebar } from './components/Sidebar';
-import { StudySession } from './components/StudySession';
+import { StudyQuizMode, StudySession } from './components/StudySession';
 import {
   AuthStatus,
   Deck,
@@ -41,6 +41,7 @@ export function App() {
   const [loadingGrammar, setLoadingGrammar] = useState(true);
 
   const [activeDeck, setActiveDeck] = useState<Deck | null>(null);
+  const [studyInitialMode, setStudyInitialMode] = useState<StudyQuizMode>('flashcard');
   const [draft, setDraft] = useState<ExtractionDraft | null>(null);
   const [savingDeck, setSavingDeck] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -132,9 +133,10 @@ export function App() {
     }
   };
 
-  const openDeckForStudy = async (deckId: string) => {
+  const openDeckForStudy = async (deckId: string, initialMode: StudyQuizMode = 'flashcard') => {
     const full = await api.getDeck(deckId);
     setActiveDeck(full);
+    setStudyInitialMode(initialMode);
     setDraft(null);
     setActiveTab('study');
   };
@@ -358,7 +360,7 @@ export function App() {
                 loading={loadingDecks}
                 searchQuery={searchQuery}
                 onStartImport={() => setActiveTab('import')}
-                onOpenStudy={(id) => void openDeckForStudy(id)}
+                onOpenStudy={(id, mode) => void openDeckForStudy(id, mode)}
                 onOpenEditor={(id) => void openDeckForEdit(id)}
                 onDeleteDeck={(id) => void handleDeleteDeck(id)}
               />
@@ -442,6 +444,7 @@ export function App() {
             {activeTab === 'study' && activeDeck && (
               <StudySession
                 deck={activeDeck}
+                initialMode={studyInitialMode}
                 onBack={() => setActiveTab('library')}
                 onEditDeck={() => setActiveTab('editor')}
                 onRecordReview={handleRecordReview}

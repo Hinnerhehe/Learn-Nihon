@@ -1,6 +1,7 @@
 import { toHiragana, toKana } from 'wanakana';
 
 const ROMAJI_IME_KEY = 'kotoba.typing.romajiIme';
+const KANJI_RE = /[\u4e00-\u9fff\u3400-\u4dbf々]/;
 
 export function getSavedRomajiIme(): boolean {
   if (typeof window === 'undefined') return true;
@@ -42,15 +43,16 @@ function toHalfWidthDigits(text: string): string {
   return text.replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 
-/** Normalize Japanese sentence for comparison (ignore punctuation, whitespace & full-width digits) */
+/** Normalize Japanese sentence for comparison (ignore punctuation, whitespace, case & full-width digits) */
 export function normalizeJapanese(text: string): string {
   return toHalfWidthDigits(text)
-    .replace(/[\s\u3000。、.,!?！？「」『』()（）・〜～]/g, '')
+    .replace(/[\s\u3000。、.,!?！？「」『』()（）・〜～~]/g, '')
+    .toLowerCase()
     .trim();
 }
 
 /** Normalize both Hiragana & Katakana into Hiragana for reading-based comparison */
-function normalizeToHiragana(text: string): string {
+export function normalizeToHiragana(text: string): string {
   const clean = normalizeJapanese(text);
   return toHiragana(clean, { passRomaji: true });
 }
@@ -89,6 +91,190 @@ export function compareJapaneseAnswer(
     matchedReading: simRd >= Math.max(simJp, simJpHira) && simRd > 0,
     similarity: best,
   };
+}
+
+export type JapaneseDiffKind = 'equal' | 'replace' | 'extra' | 'missing';
+
+export interface JapaneseDiffSegment {
+  kind: JapaneseDiffKind;
+  typedText: string;
+  expectedText: string;
+}
+
+export interface JapaneseDiffResult {
+  exact: boolean;
+  matchedReading: boolean;
+  similarity: number;
+  comparedAgainst: 'kanji' | 'reading';
+  typedNormalized: string;
+  expectedNormalized: string;
+  segments: JapaneseDiffSegment[];
+}
+
+/** Evaluate a single typed candidate (raw or Romaji-finalized) against target Kanji & reading */
+function evaluateJapaneseCandidate(
+  candidate: string,
+  targetJp: string,
+  targetReading?: string,
+): JapaneseDiffResult {
+  const aRaw = normalizeJapanese(candidate);
+  const bRaw = normalizeJapanese(targetJp);
+  const aHira = normalizeToHiragana(candidate);
+  const bHira = normalizeToHiragana(targetJp);
+  const rHira = targetReading ? normalizeToHiragana(targetReading) : '';
+
+  if (!aRaw) {
+    const expected = rHira || bRaw;
+    return {
+      exact: false,
+      matchedReading: Boolean(rHira),
+      similarity: 0,
+      comparedAgainst: rHira ? 'reading' : 'kanji',
+      typedNormalized: '',
+      expectedNormalized: expected,
+      segments: expected ? [{ kind: 'missing', typedText: '', expectedText: expected }] : [],
+    };
+  }
+
+  if (aRaw === bRaw) {
+    return {
+      exact: true,
+      matchedReading: false,
+      similarity: 1,
+      comparedAgainst: 'kanji',
+      typedNormalized: aRaw,
+      expectedNormalized: bRaw,
+      segments: [{ kind: 'equal', typedText: aRaw, expectedText: bRaw }],
+    };
+  }
+
+  if (aHira === bHira) {
+    return {
+      exact: true,
+      matchedReading: false,
+      similarity: 1,
+      comparedAgainst: 'kanji',
+      typedNormalized: aHira,
+      expectedNormalized: bHira,
+      segments: [{ kind: 'equal', typedText: aHira, expectedText: bHira }],
+    };
+  }
+
+  if (rHira && aHira === rHira) {
+    return {
+      exact: true,
+      matchedReading: true,
+      similarity: 1,
+      comparedAgainst: 'reading',
+      typedNormalized: aHira,
+      expectedNormalized: rHira,
+      segments: [{ kind: 'equal', typedText: aHira, expectedText: rHira }],
+    };
+  }
+
+  const userTypedKanji = KANJI_RE.test(aRaw);
+  const simKanji = Math.max(levenshteinSimilarity(aRaw, bRaw), levenshteinSimilarity(aHira, bHira));
+  const simReading = rHira ? levenshteinSimilarity(aHira, rHira) : 0;
+
+  const compareReading = Boolean(rHira) && (!userTypedKanji || simReading >= simKanji);
+  const leftStr = compareReading ? aHira : aRaw;
+  const rightStr = compareReading ? rHira : bRaw;
+
+  const segments = computeLevenshteinDiff(leftStr, rightStr);
+  const similarity = Math.max(simKanji, simReading);
+
+  return {
+    exact: false,
+    matchedReading: compareReading,
+    similarity,
+    comparedAgainst: compareReading ? 'reading' : 'kanji',
+    typedNormalized: leftStr,
+    expectedNormalized: rightStr,
+    segments,
+  };
+}
+
+/**
+ * Character-level alignment between typed text and target Japanese sentence (or its Hiragana reading).
+ * Evaluates both raw typed input (preserving acronyms like N4/JLPT/IMC) and Romaji-finalized input,
+ * picking whichever aligns better with the target.
+ */
+export function diffJapaneseAnswer(
+  typed: string,
+  targetJp: string,
+  targetReading?: string,
+): JapaneseDiffResult {
+  const rawResult = evaluateJapaneseCandidate(typed, targetJp, targetReading);
+  if (rawResult.exact) return rawResult;
+
+  const finalized = finalizeRomajiInput(typed);
+  if (finalized === typed) return rawResult;
+
+  const finalizedResult = evaluateJapaneseCandidate(finalized, targetJp, targetReading);
+  if (finalizedResult.exact || finalizedResult.similarity > rawResult.similarity) {
+    return finalizedResult;
+  }
+  return rawResult;
+}
+
+function computeLevenshteinDiff(typedStr: string, expectedStr: string): JapaneseDiffSegment[] {
+  const a = Array.from(typedStr);
+  const b = Array.from(expectedStr);
+  const m = a.length;
+  const n = b.length;
+
+  // dp[i][j] = edit distance between a[0..i-1] and b[0..j-1]
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      if (a[i - 1] === b[j - 1]) {
+        dp[i][j] = dp[i - 1][j - 1];
+      } else {
+        // Slightly prefer delete+insert over replace only when strictly cheaper;
+        // standard 1/1/1 cost keeps character-for-character alignment intuitive.
+        dp[i][j] = 1 + Math.min(dp[i - 1][j - 1], dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+  }
+
+  const rawOps: JapaneseDiffSegment[] = [];
+  let i = m;
+  let j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && dp[i][j] === dp[i - 1][j - 1]) {
+      rawOps.push({ kind: 'equal', typedText: a[i - 1], expectedText: b[j - 1] });
+      i -= 1;
+      j -= 1;
+    } else if (i > 0 && j > 0 && dp[i][j] === dp[i - 1][j - 1] + 1) {
+      rawOps.push({ kind: 'replace', typedText: a[i - 1], expectedText: b[j - 1] });
+      i -= 1;
+      j -= 1;
+    } else if (j > 0 && dp[i][j] === dp[i][j - 1] + 1) {
+      rawOps.push({ kind: 'missing', typedText: '', expectedText: b[j - 1] });
+      j -= 1;
+    } else if (i > 0) {
+      rawOps.push({ kind: 'extra', typedText: a[i - 1], expectedText: '' });
+      i -= 1;
+    }
+  }
+
+  rawOps.reverse();
+
+  // Merge adjacent segments of the same kind for clean rendering
+  const merged: JapaneseDiffSegment[] = [];
+  for (const op of rawOps) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.kind === op.kind) {
+      prev.typedText += op.typedText;
+      prev.expectedText += op.expectedText;
+    } else {
+      merged.push({ ...op });
+    }
+  }
+  return merged;
 }
 
 function levenshteinSimilarity(a: string, b: string): number {

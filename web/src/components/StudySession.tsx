@@ -6,8 +6,10 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Headphones,
   Keyboard,
   Layers,
+  PenLine,
   RotateCcw,
   Shuffle,
   Volume2,
@@ -22,9 +24,12 @@ import {
   getSavedRomajiIme,
   setSavedRomajiIme,
 } from '../utils/japanese';
+import { hasValidDictationSentence } from '../utils/listening';
 import {
+  getSavedListeningAutoPlay,
   getSavedRate,
   getSavedVoice,
+  setSavedListeningAutoPlay,
   setSavedRate,
   setSavedVoice,
   speakJapanese,
@@ -32,17 +37,38 @@ import {
   TtsRate,
   TtsVoice,
 } from '../utils/speech';
+import { ListeningDictation } from './ListeningDictation';
+import {
+  ListeningWordChoice,
+  WordChoiceAudioSource,
+  WordChoiceOptionDisplay,
+} from './ListeningWordChoice';
+
+export type StudyQuizMode = 'flashcard' | 'typing' | 'listen-choice' | 'listen-dictation';
 
 interface StudySessionProps {
   deck: Deck;
+  initialMode?: StudyQuizMode;
   onBack: () => void;
   onEditDeck: () => void;
   onRecordReview: (cardId: string, result: 'known' | 'forgot') => Promise<void>;
   onResetProgress: () => Promise<void>;
 }
 
-type QuizMode = 'flashcard' | 'typing';
 type FilterMode = 'all' | 'unmastered';
+
+const SYNC_LISTENING_PROGRESS_KEY = 'kotoba.listening.syncProgress';
+
+function getSavedSyncListeningProgress(): boolean {
+  if (typeof window === 'undefined') return true;
+  const v = window.localStorage.getItem(SYNC_LISTENING_PROGRESS_KEY);
+  return v === null ? true : v === 'true';
+}
+
+function setSavedSyncListeningProgress(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(SYNC_LISTENING_PROGRESS_KEY, String(enabled));
+}
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -55,23 +81,34 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export function StudySession({
   deck,
+  initialMode = 'flashcard',
   onBack,
   onEditDeck,
   onRecordReview,
   onResetProgress,
 }: StudySessionProps) {
-  const [quizMode, setQuizMode] = useState<QuizMode>('flashcard');
+  const [quizMode, setQuizMode] = useState<StudyQuizMode>(initialMode);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [shuffled, setShuffled] = useState(false);
   const [showFurigana, setShowFurigana] = useState(true);
   const [voice, setVoice] = useState<TtsVoice>(() => getSavedVoice());
   const [speechRate, setSpeechRate] = useState<TtsRate>(() => getSavedRate());
+  const [autoPlay, setAutoPlay] = useState<boolean>(() => getSavedListeningAutoPlay());
+  const [syncListeningProgress, setSyncListeningProgress] = useState<boolean>(() =>
+    getSavedSyncListeningProgress(),
+  );
+  const [wordAudioSource, setWordAudioSource] = useState<WordChoiceAudioSource>('vocab');
+  const [wordOptionDisplay, setWordOptionDisplay] = useState<WordChoiceOptionDisplay>('jp');
 
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [sessionSeed, setSessionSeed] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [sessionGrades, setSessionGrades] = useState<Record<string, 'known' | 'forgot'>>({});
+  const [wrongListeningIds, setWrongListeningIds] = useState<string[]>([]);
   const [grading, setGrading] = useState(false);
+
+  const isListeningMode = quizMode === 'listen-choice' || quizMode === 'listen-dictation';
 
   // Typing mode state
   const [typedAnswer, setTypedAnswer] = useState('');
@@ -106,30 +143,49 @@ export function StudySession({
   );
 
   const rebuildQueue = useCallback(
-    (nextFilter: FilterMode, nextShuffled: boolean) => {
+    (
+      nextFilter: FilterMode,
+      nextShuffled: boolean,
+      customIds?: string[],
+      targetMode: StudyQuizMode = quizMode,
+    ) => {
       stopJapaneseAudio();
-      const base =
-        nextFilter === 'unmastered'
-          ? deck.cards.filter((c) => c.status !== 'mastered')
-          : deck.cards;
-      const ids = base.map((c) => c.id);
+      let ids: string[];
+      if (customIds) {
+        ids = [...customIds];
+      } else {
+        const base =
+          nextFilter === 'unmastered'
+            ? deck.cards.filter((c) => c.status !== 'mastered')
+            : deck.cards;
+        const filtered =
+          targetMode === 'listen-dictation'
+            ? base.filter((c) => hasValidDictationSentence(c))
+            : base;
+        ids = filtered.map((c) => c.id);
+      }
       setQueueIds(nextShuffled ? shuffleArray(ids) : ids);
       setCurrentIdx(0);
+      setSessionSeed((s) => s + 1);
       setRevealed(false);
       setTypedAnswer('');
       setCheckResult(null);
       setSessionGrades({});
+      setWrongListeningIds([]);
     },
-    [deck.cards],
+    [deck.cards, quizMode],
   );
 
   // Initialize queue when deck changes
   useEffect(() => {
-    rebuildQueue(filterMode, shuffled);
+    setQuizMode(initialMode);
+    rebuildQueue(filterMode, shuffled, undefined, initialMode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck.id]);
+  }, [deck.id, initialMode]);
 
   const currentCard = currentIdx < queueIds.length ? cardMap.get(queueIds[currentIdx]) ?? null : null;
+  const nextCard =
+    currentIdx + 1 < queueIds.length ? cardMap.get(queueIds[currentIdx + 1]) ?? null : null;
   const isFinished = queueIds.length > 0 && currentIdx >= queueIds.length;
 
   useEffect(() => {
@@ -204,27 +260,84 @@ export function StudySession({
     void speakJapanese(currentCard.example_jp, { rate: speechRate, voice });
   };
 
-  // Keyboard shortcuts (disabled when typing inside input)
+  const handleListeningResolved = useCallback((cardId: string, correct: boolean) => {
+    setSessionGrades((prev) => ({ ...prev, [cardId]: correct ? 'known' : 'forgot' }));
+    if (!correct) {
+      setWrongListeningIds((prev) => (prev.includes(cardId) ? prev : [...prev, cardId]));
+    }
+  }, []);
+
+  const handleListeningAdvance = useCallback(
+    async (result: 'known' | 'forgot') => {
+      if (!currentCard || grading) return;
+      setGrading(true);
+      try {
+        if (syncListeningProgress) {
+          await onRecordReview(currentCard.id, result);
+        }
+        setSessionGrades((prev) => ({ ...prev, [currentCard.id]: result }));
+        if (result === 'forgot') {
+          setWrongListeningIds((prev) =>
+            prev.includes(currentCard.id) ? prev : [...prev, currentCard.id],
+          );
+        }
+        stopJapaneseAudio();
+        setCurrentIdx((i) => i + 1);
+      } finally {
+        setGrading(false);
+      }
+    },
+    [currentCard, grading, syncListeningProgress, onRecordReview],
+  );
+
+  const switchQuizMode = useCallback(
+    (nextMode: StudyQuizMode) => {
+      if (nextMode === quizMode) return;
+      stopJapaneseAudio();
+      setQuizMode(nextMode);
+      setRevealed(false);
+      setTypedAnswer('');
+      setCheckResult(null);
+      if (
+        nextMode === 'listen-choice' ||
+        nextMode === 'listen-dictation' ||
+        quizMode === 'listen-choice' ||
+        quizMode === 'listen-dictation'
+      ) {
+        rebuildQueue(filterMode, shuffled, undefined, nextMode);
+      }
+    },
+    [quizMode, filterMode, shuffled, rebuildQueue],
+  );
+
+  // Keyboard shortcuts (disabled when typing inside input; listening modes manage their own keys)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
       if (inInput) return;
 
-      if (e.code === 'Space') {
-        if (!currentCard || isFinished) return;
-        e.preventDefault();
-        setRevealed((r) => !r);
-      } else if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft') {
         if (currentIdx > 0) {
           e.preventDefault();
           goPrev();
         }
-      } else if (e.key === 'ArrowRight') {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
         if (!isFinished && currentIdx < queueIds.length - 1) {
           e.preventDefault();
           goNext();
         }
+        return;
+      }
+
+      if (isListeningMode) return;
+
+      if (e.code === 'Space') {
+        if (!currentCard || isFinished) return;
+        e.preventDefault();
+        setRevealed((r) => !r);
       } else if (e.key === '1' && revealed && currentCard) {
         e.preventDefault();
         void handleGrade('forgot');
@@ -245,7 +358,19 @@ export function StudySession({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentCard, currentIdx, queueIds.length, isFinished, revealed, handleGrade, goPrev, goNext, speechRate, voice]);
+  }, [
+    currentCard,
+    currentIdx,
+    queueIds.length,
+    isFinished,
+    isListeningMode,
+    revealed,
+    handleGrade,
+    goPrev,
+    goNext,
+    speechRate,
+    voice,
+  ]);
 
   const progressPct =
     queueIds.length > 0 ? Math.min(100, Math.round((currentIdx / queueIds.length) * 100)) : 0;
@@ -296,13 +421,10 @@ export function StudySession({
       {/* Controls toolbar */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border)] py-2.5">
         {/* Segmented study mode */}
-        <div className="inline-flex rounded-lg bg-[var(--ground)] p-0.5">
+        <div className="inline-flex flex-wrap rounded-lg bg-[var(--ground)] p-0.5">
           <button
             type="button"
-            onClick={() => {
-              setQuizMode('flashcard');
-              setCheckResult(null);
-            }}
+            onClick={() => switchQuizMode('flashcard')}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
               quizMode === 'flashcard'
                 ? 'bg-[var(--surface)] text-[var(--ink)]'
@@ -314,11 +436,7 @@ export function StudySession({
           </button>
           <button
             type="button"
-            onClick={() => {
-              setQuizMode('typing');
-              setRevealed(false);
-              setCheckResult(null);
-            }}
+            onClick={() => switchQuizMode('typing')}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
               quizMode === 'typing'
                 ? 'bg-[var(--surface)] text-[var(--ink)]'
@@ -326,7 +444,31 @@ export function StudySession({
             }`}
           >
             <Keyboard className="h-3.5 w-3.5" />
-            <span>Gõ câu tiếng Nhật</span>
+            <span>Gõ câu</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchQuizMode('listen-choice')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
+              quizMode === 'listen-choice'
+                ? 'bg-[var(--surface)] text-[var(--accent)]'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5" />
+            <span>Nghe chọn từ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchQuizMode('listen-dictation')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
+              quizMode === 'listen-dictation'
+                ? 'bg-[var(--surface)] text-[var(--accent)]'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            <span>Nghe chép câu</span>
           </button>
         </div>
 
@@ -392,6 +534,26 @@ export function StudySession({
             {showFurigana ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             <span>Furigana</span>
           </button>
+
+          {isListeningMode && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !syncListeningProgress;
+                setSyncListeningProgress(next);
+                setSavedSyncListeningProgress(next);
+              }}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 ${
+                syncListeningProgress
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] font-medium text-[var(--accent)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+              title="Khi bật, kết quả đúng/sai ở chế độ nghe sẽ cập nhật vào trạng thái Đã thuộc / Cần ôn lại của bài học"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Lưu tiến độ</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -475,7 +637,27 @@ export function StudySession({
                 <ChevronLeft className="h-4 w-4" />
                 <span>Quay lại câu cuối</span>
               </button>
-              {unmasteredCount > 0 && (
+              {isListeningMode && wrongListeningIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => rebuildQueue(filterMode, shuffled, wrongListeningIds)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white hover:bg-[var(--accent-hover)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Ôn lại {wrongListeningIds.length} câu nghe sai</span>
+                </button>
+              )}
+              {quizMode === 'listen-choice' && (
+                <button
+                  type="button"
+                  onClick={() => switchQuizMode('listen-dictation')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-4 text-[13.5px] font-medium text-[var(--accent)] hover:bg-[#dceff4]"
+                >
+                  <PenLine className="h-3.5 w-3.5" />
+                  <span>Chuyển sang Nghe chép câu</span>
+                </button>
+              )}
+              {!isListeningMode && unmasteredCount > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -496,6 +678,106 @@ export function StudySession({
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-[13.5px] font-medium text-[var(--ink)] hover:bg-[var(--ground)]"
               >
                 <span>Học lại toàn bộ bài</span>
+              </button>
+            </div>
+          </div>
+        ) : currentCard && quizMode === 'listen-choice' ? (
+          <div>
+            <ListeningWordChoice
+              card={currentCard}
+              deckCards={deck.cards}
+              nextCard={nextCard}
+              questionKey={`${deck.id}:choice:${sessionSeed}:${currentIdx}:${currentCard.id}`}
+              showFurigana={showFurigana}
+              voice={voice}
+              onVoiceChange={(v) => {
+                setVoice(v);
+                setSavedVoice(v);
+              }}
+              speechRate={speechRate}
+              onSpeechRateChange={(r) => {
+                setSpeechRate(r);
+                setSavedRate(r);
+              }}
+              autoPlay={autoPlay}
+              onAutoPlayChange={(enabled) => {
+                setAutoPlay(enabled);
+                setSavedListeningAutoPlay(enabled);
+              }}
+              audioSource={wordAudioSource}
+              onAudioSourceChange={setWordAudioSource}
+              optionDisplay={wordOptionDisplay}
+              onOptionDisplayChange={setWordOptionDisplay}
+              onToggleFurigana={() => setShowFurigana((v) => !v)}
+              onAnswerResolved={handleListeningResolved}
+              onAdvance={(res) => void handleListeningAdvance(res)}
+              grading={grading}
+            />
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={currentIdx === 0 || grading}
+                onClick={goPrev}
+                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--ground)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>Câu trước</span>
+              </button>
+              <button
+                type="button"
+                disabled={currentIdx >= queueIds.length - 1 || grading}
+                onClick={goNext}
+                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--ground)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>Bỏ qua</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ) : currentCard && quizMode === 'listen-dictation' ? (
+          <div>
+            <ListeningDictation
+              card={currentCard}
+              nextCard={nextCard}
+              questionKey={`${deck.id}:dict:${sessionSeed}:${currentIdx}:${currentCard.id}`}
+              showFurigana={showFurigana}
+              voice={voice}
+              onVoiceChange={(v) => {
+                setVoice(v);
+                setSavedVoice(v);
+              }}
+              speechRate={speechRate}
+              onSpeechRateChange={(r) => {
+                setSpeechRate(r);
+                setSavedRate(r);
+              }}
+              autoPlay={autoPlay}
+              onAutoPlayChange={(enabled) => {
+                setAutoPlay(enabled);
+                setSavedListeningAutoPlay(enabled);
+              }}
+              onAnswerResolved={handleListeningResolved}
+              onAdvance={(res) => void handleListeningAdvance(res)}
+              grading={grading}
+            />
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={currentIdx === 0 || grading}
+                onClick={goPrev}
+                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--ground)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>Câu trước</span>
+              </button>
+              <button
+                type="button"
+                disabled={currentIdx >= queueIds.length - 1 || grading}
+                onClick={goNext}
+                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--ground)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>Bỏ qua</span>
+                <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>

@@ -1,14 +1,25 @@
-import { ArrowUpRight, Download, Edit3, MoreHorizontal, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Download,
+  Edit3,
+  Headphones,
+  MoreHorizontal,
+  PenLine,
+  Play,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { DeckSummary } from '../types';
+import { StudyQuizMode } from './StudySession';
 
 interface DeckLibraryProps {
   decks: DeckSummary[];
   loading: boolean;
   searchQuery: string;
   onStartImport: () => void;
-  onOpenStudy: (deckId: string) => void;
+  onOpenStudy: (deckId: string, initialMode?: StudyQuizMode) => void;
   onOpenEditor: (deckId: string) => void;
   onDeleteDeck: (deckId: string) => void;
 }
@@ -272,9 +283,9 @@ export function DeckLibrary({
             Không có bài học nào khớp với từ khoá "{searchQuery}".
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
             {/* Desktop table header */}
-            <div className="hidden grid-cols-[72px_1fr_176px_132px] items-center border-b border-[var(--border)] px-4 py-2.5 text-[12px] text-[var(--ink-muted)] md:grid">
+            <div className="hidden grid-cols-[72px_1fr_176px_172px] items-center border-b border-[var(--border)] px-4 py-2.5 text-[12px] text-[var(--ink-muted)] md:grid">
               <div>Bài</div>
               <div>Nội dung & từ vựng tiêu biểu</div>
               <div className="text-right">Tiến độ thuộc</div>
@@ -293,7 +304,7 @@ export function DeckLibrary({
                 return (
                   <div
                     key={deck.id}
-                    className="group relative flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-[#fafbfc] md:grid md:grid-cols-[72px_1fr_176px_132px] md:items-center md:gap-4"
+                    className="group relative flex flex-col gap-3 px-4 py-3.5 transition-colors first:rounded-t-[8px] last:rounded-b-[8px] hover:bg-[#fafbfc] md:grid md:grid-cols-[72px_1fr_176px_172px] md:items-center md:gap-4"
                   >
                     {/* Lesson badge */}
                     <div className="flex items-center justify-between md:block">
@@ -365,15 +376,25 @@ export function DeckLibrary({
                       </div>
                     </div>
 
-                    {/* Clean single primary row action + quiet overflow menu */}
+                    {/* Clean primary row action + quick listening button + quiet overflow menu */}
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onOpenStudy(deck.id)}
+                        onClick={() => onOpenStudy(deck.id, 'flashcard')}
                         className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--raised)]"
                       >
                         <Play className="h-3 w-3 fill-current text-[var(--accent)]" />
                         <span>Học bài</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudy(deck.id, 'listen-choice')}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]"
+                        title="Luyện nghe bài này (Nghe chọn từ / Chép câu)"
+                        aria-label="Luyện nghe bài này"
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
                       </button>
 
                       <div className="relative">
@@ -387,7 +408,33 @@ export function DeckLibrary({
                         </button>
 
                         {menuOpen && (
-                          <div className="absolute right-0 z-30 mt-1 w-44 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[0_6px_20px_rgba(0,0,0,0.08)]">
+                          <div className="absolute right-0 z-30 mt-1 w-48 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[0_6px_20px_rgba(0,0,0,0.08)]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                onOpenStudy(deck.id, 'listen-choice');
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--ink)] hover:bg-[var(--raised)]"
+                            >
+                              <Headphones className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              <span>Nghe chọn lại từ</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                onOpenStudy(deck.id, 'listen-dictation');
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--ink)] hover:bg-[var(--raised)]"
+                            >
+                              <PenLine className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              <span>Nghe chép lại câu</span>
+                            </button>
+
+                            <div className="my-1 border-t border-[var(--rule)]" />
+
                             <button
                               type="button"
                               onClick={() => {
