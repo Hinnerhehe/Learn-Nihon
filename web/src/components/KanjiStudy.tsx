@@ -33,12 +33,19 @@ import {
   TtsRate,
   TtsVoice,
 } from '../utils/speech';
+import { playSoftMiss, playSuccessChime } from '../utils/focusAudio';
+import { FocusBar } from './FocusBar';
 
 export type KanjiStudyMode = 'flashcard' | 'compound' | 'quiz' | 'sentence';
 
 interface KanjiStudyProps {
   batch: KanjiStudyBatch;
   initialMode?: KanjiStudyMode;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+  todayReviews?: number;
+  dailyGoal?: number;
+  todayGoalMet?: boolean;
   onBack: () => void;
   onRecordReview: (kanji: string, result: 'known' | 'forgot') => Promise<void>;
   onResetProgress: (lessonIds: string[]) => Promise<void>;
@@ -86,10 +93,16 @@ function pickSentenceTarget(item: KanjiItem): { targetWord: string; targetReadin
 export function KanjiStudy({
   batch,
   initialMode = 'flashcard',
+  focusMode,
+  onToggleFocusMode,
+  todayReviews,
+  dailyGoal,
+  todayGoalMet,
   onBack,
   onRecordReview,
   onResetProgress,
 }: KanjiStudyProps) {
+  const [combo, setCombo] = useState(0);
   const [mode, setMode] = useState<KanjiStudyMode>(initialMode);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [shuffled, setShuffled] = useState(false);
@@ -265,6 +278,14 @@ export function KanjiStudy({
       setGrading(true);
       try {
         await onRecordReview(currentKanjiItem.kanji, result);
+        if (result === 'known') {
+          const nextCombo = combo + 1;
+          setCombo(nextCombo);
+          playSuccessChime(nextCombo);
+        } else {
+          setCombo(0);
+          playSoftMiss();
+        }
         const key =
           mode === 'compound'
             ? currentCompoundTask?.key ?? currentKanjiItem.kanji
@@ -278,7 +299,7 @@ export function KanjiStudy({
         setGrading(false);
       }
     },
-    [currentKanjiItem, currentCompoundTask, currentSentenceTask, grading, mode, onRecordReview, resetCardUi],
+    [currentKanjiItem, currentCompoundTask, currentSentenceTask, grading, mode, onRecordReview, resetCardUi, combo],
   );
 
   const handleTypingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -519,6 +540,19 @@ export function KanjiStudy({
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Học lại từ đầu</span>
         </button>
+      </div>
+
+      {/* Focus Mode + Sprint Timer + Ambient Audio Bar */}
+      <div className="mt-3">
+        <FocusBar
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          combo={combo}
+          todayReviews={todayReviews}
+          dailyGoal={dailyGoal}
+          todayGoalMet={todayGoalMet}
+          defaultSprintMinutes={10}
+        />
       </div>
 
       {/* Mode tabs + filter toolbar */}

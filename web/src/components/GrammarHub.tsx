@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -11,45 +13,76 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DeckSummary, GrammarLesson, GrammarLessonsResponse, GrammarPoint } from '../types';
 import { speakJapanese } from '../utils/speech';
 
 interface GrammarHubProps {
   data: GrammarLessonsResponse | null;
+  archivedLessonNumbers: number[];
+  initialView?: 'active' | 'archive';
   loading: boolean;
   searchQuery: string;
   decks: DeckSummary[];
   onTogglePoint: (pointId: string, mastered: boolean) => Promise<void>;
   onToggleLessonAll: (lessonNumber: number, mastered: boolean) => Promise<void>;
   onOpenMatchingDeck: (deckId: string) => void;
+  onToggleArchive: (lessonNumbers: number[], archived: boolean) => Promise<void>;
 }
 
 export function GrammarHub({
   data,
+  archivedLessonNumbers,
+  initialView = 'active',
   loading,
   searchQuery,
   decks,
   onTogglePoint,
   onToggleLessonAll,
   onOpenMatchingDeck,
+  onToggleArchive,
 }: GrammarHubProps) {
+  const [view, setView] = useState<'active' | 'archive'>(initialView);
   const [selectedLessonNum, setSelectedLessonNum] = useState<number>(26);
   const [showFurigana, setShowFurigana] = useState(true);
   const [hideJapanese, setHideJapanese] = useState(false);
   const [revealedExamples, setRevealedExamples] = useState<Record<string, boolean>>({});
   const [showVideoEmbed, setShowVideoEmbed] = useState(false);
 
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
+
   const lessons = data?.lessons ?? [];
-  const totalPoints = data?.totalPoints ?? 0;
-  const masteredPoints = data?.masteredPoints ?? 0;
-  const completedLessons = data?.completedLessons ?? 0;
+  const archivedSet = useMemo(() => new Set(archivedLessonNumbers), [archivedLessonNumbers]);
+  const activeLessons = useMemo(
+    () => lessons.filter((l) => !archivedSet.has(l.lessonNumber)),
+    [lessons, archivedSet],
+  );
+  const archivedLessons = useMemo(
+    () => lessons.filter((l) => archivedSet.has(l.lessonNumber)),
+    [lessons, archivedSet],
+  );
+  const nextArchivedLesson = archivedLessons[0] ?? null;
+
+  // KPIs ONLY sum active lessons so untouched future lessons don't create mental clutter
+  const totalPoints = activeLessons.reduce((sum, l) => sum + l.totalPoints, 0);
+  const masteredPoints = activeLessons.reduce((sum, l) => sum + l.masteredPoints, 0);
+  const unmasteredPoints = Math.max(0, totalPoints - masteredPoints);
+  const completedLessons = activeLessons.filter(
+    (l) => l.totalPoints > 0 && l.masteredPoints === l.totalPoints,
+  ).length;
   const masteryPct = totalPoints > 0 ? Math.round((masteredPoints / totalPoints) * 100) : 0;
 
-  const activeLesson: GrammarLesson | null = useMemo(
-    () => lessons.find((l) => l.lessonNumber === selectedLessonNum) ?? lessons[0] ?? null,
-    [lessons, selectedLessonNum],
-  );
+  const activeLesson: GrammarLesson | null = useMemo(() => {
+    const pool = activeLessons.length > 0 ? activeLessons : lessons;
+    return (
+      pool.find((l) => l.lessonNumber === selectedLessonNum) ??
+      lessons.find((l) => l.lessonNumber === selectedLessonNum) ??
+      pool[0] ??
+      null
+    );
+  }, [activeLessons, lessons, selectedLessonNum]);
 
   const matchingDeck = useMemo(() => {
     if (!activeLesson) return null;
@@ -225,26 +258,45 @@ export function GrammarHub({
           </p>
         </div>
 
-        {data?.playlistUrl && (
-          <a
-            href={data.playlistUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
-          >
-            <span>Mở toàn bộ Playlist</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {nextArchivedLesson && (
+            <button
+              type="button"
+              onClick={() => {
+                void onToggleArchive([nextArchivedLesson.lessonNumber], false).then(() => {
+                  selectLesson(nextArchivedLesson.lessonNumber);
+                  setView('active');
+                });
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
+            >
+              <ArchiveRestore className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>Mở tiếp Bài {nextArchivedLesson.lessonNumber}</span>
+            </button>
+          )}
+          {data?.playlistUrl && (
+            <a
+              href={data.playlistUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
+            >
+              <span>Mở Playlist gốc</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+            </a>
+          )}
+        </div>
       </div>
 
-      {/* Overview KPI + Interactive 25-Lesson Jump Strip */}
+      {/* Overview KPI (Active lessons ONLY) + Jump Strip */}
       <div className="mt-6 rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
         <div className="grid grid-cols-2 divide-y divide-[var(--rule)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-5">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Tổng mẫu ngữ pháp</div>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">
+              Mẫu chưa thuộc (Đang học)
+            </div>
             <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
-              {totalPoints}
+              {unmasteredPoints}
               <span className="ml-1.5 text-[13px] text-[var(--ink-muted)]">mẫu</span>
             </div>
           </div>
@@ -264,28 +316,54 @@ export function GrammarHub({
           </div>
 
           <div className="p-5">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Số bài</div>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Bài đang học</div>
             <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
-              {lessons.length}
+              {activeLessons.length}
+              <span className="ml-1.5 text-[13px] text-[var(--ink-muted)]">
+                ({completedLessons} xong)
+              </span>
             </div>
           </div>
 
           <div className="border-l border-[var(--rule)] p-5 sm:border-l-0">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Bài hoàn thành</div>
-            <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
-              {completedLessons}
-              <span className="ml-1 text-[14px] text-[var(--ink-muted)]">/ {lessons.length}</span>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Kho lưu trữ</div>
+            <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink-muted)]">
+              {archivedLessons.length}
+              <span className="ml-1.5 text-[13px] text-[var(--ink-faint)]">bài ẩn</span>
             </div>
           </div>
         </div>
 
-        {/* 25-Lesson Jump Map */}
+        {/* Active / Archive Switch + Jump Map */}
         {lessons.length > 0 && (
           <div className="border-t border-[var(--rule)] px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[var(--ink-muted)]">
-                Chọn nhanh bài học ngữ pháp (Bài 26–50)
-              </span>
+              <div className="inline-flex overflow-hidden rounded-[7px] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[12.5px]">
+                <button
+                  type="button"
+                  onClick={() => setView('active')}
+                  className={`num rounded-[5px] px-3 py-1 font-medium transition-colors ${
+                    view === 'active'
+                      ? 'bg-[var(--surface)] text-[var(--ink)]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  Đang học ({activeLessons.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView('archive')}
+                  className={`num inline-flex items-center gap-1.5 rounded-[5px] px-3 py-1 font-medium transition-colors ${
+                    view === 'archive'
+                      ? 'bg-[var(--surface)] text-[var(--ink)]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  <span>Kho lưu trữ ({archivedLessons.length})</span>
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--ink-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-[3px] border border-[var(--border)] bg-[var(--raised)]" />
@@ -302,41 +380,43 @@ export function GrammarHub({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {lessons.map((l) => {
-                const isSelected = !searchQuery.trim() && l.lessonNumber === activeLesson?.lessonNumber;
-                const isDone = l.totalPoints > 0 && l.masteredPoints === l.totalPoints;
-                const inProgress = !isDone && l.masteredPoints > 0;
+            {view === 'active' && activeLessons.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {activeLessons.map((l) => {
+                  const isSelected = !searchQuery.trim() && l.lessonNumber === activeLesson?.lessonNumber;
+                  const isDone = l.totalPoints > 0 && l.masteredPoints === l.totalPoints;
+                  const inProgress = !isDone && l.masteredPoints > 0;
 
-                let cellClass =
-                  'border-[var(--border)] bg-[var(--raised)] text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]';
-                if (isSelected) {
-                  cellClass = 'border-[var(--primary)] bg-[var(--primary)] font-semibold text-white';
-                } else if (isDone) {
-                  cellClass = 'border-[var(--accent)] bg-[var(--accent)] font-medium text-white';
-                } else if (inProgress) {
-                  cellClass =
-                    'border-[var(--accent-border)] bg-[var(--accent-tint)] font-medium text-[var(--accent)]';
-                }
+                  let cellClass =
+                    'border-[var(--border)] bg-[var(--raised)] text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]';
+                  if (isSelected) {
+                    cellClass = 'border-[var(--primary)] bg-[var(--primary)] font-semibold text-white';
+                  } else if (isDone) {
+                    cellClass = 'border-[var(--accent)] bg-[var(--accent)] font-medium text-white';
+                  } else if (inProgress) {
+                    cellClass =
+                      'border-[var(--accent-border)] bg-[var(--accent-tint)] font-medium text-[var(--accent)]';
+                  }
 
-                return (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => selectLesson(l.lessonNumber)}
-                    title={`Bài ${l.lessonNumber}: ${l.theme} (${l.masteredPoints}/${l.totalPoints})`}
-                    className={`num inline-flex h-8 w-9 items-center justify-center rounded-[5px] border text-[12.5px] transition-colors ${cellClass}`}
-                  >
-                    {l.lessonNumber}
-                  </button>
-                );
-              })}
-            </div>
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => selectLesson(l.lessonNumber)}
+                      title={`Bài ${l.lessonNumber}: ${l.theme} (${l.masteredPoints}/${l.totalPoints})`}
+                      className={`num inline-flex h-8 w-9 items-center justify-center rounded-[5px] border text-[12.5px] transition-colors ${cellClass}`}
+                    >
+                      {l.lessonNumber}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Main Content: Search results OR Selected Lesson Summary */}
+      {/* Main Content: Search results OR Archive List OR Selected Active Lesson */}
       <div className="mt-6">
         {loading ? (
           <div className="rounded-[8px] border border-[var(--border)] px-5 py-12 text-center text-[13.5px] text-[var(--ink-muted)]">
@@ -358,6 +438,64 @@ export function GrammarHub({
                 {searchHits.map(({ lesson, point }) => renderPointCard(lesson, point, true))}
               </div>
             )}
+          </div>
+        ) : view === 'archive' ? (
+          archivedLessons.length === 0 ? (
+            <div className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-center text-[13.5px] text-[var(--ink-muted)]">
+              Kho lưu trữ ngữ pháp đang trống — tất cả 25 bài đều đang được mở.
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
+              <div className="divide-y divide-[var(--rule)]">
+                {archivedLessons.map((l) => (
+                  <div
+                    key={l.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#fafbfc]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="num rounded-[4px] bg-[var(--raised)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-muted)]">
+                          Bài {l.lessonNumber}
+                        </span>
+                        <span className="font-medium text-[14px] text-[var(--ink)]">{l.theme}</span>
+                        <span className="num text-[12px] text-[var(--ink-muted)]">
+                          · {l.totalPoints} mẫu
+                        </span>
+                      </div>
+                      <div className="font-jp mt-1 truncate text-[12.5px] text-[var(--ink-muted)]">
+                        {l.points.map((p) => p.pattern).join('  ·  ')}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onToggleArchive([l.lessonNumber], false).then(() => {
+                          selectLesson(l.lessonNumber);
+                          setView('active');
+                        });
+                      }}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12.5px] font-medium text-[var(--accent)] hover:bg-[#dceff4]"
+                    >
+                      <ArchiveRestore className="h-3.5 w-3.5" />
+                      <span>Đưa vào đang học</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        ) : activeLessons.length === 0 ? (
+          <div className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-center text-[13.5px] text-[var(--ink-muted)]">
+            <p>Chưa có bài ngữ pháp nào trong mục Đang học.</p>
+            <button
+              type="button"
+              onClick={() => setView('archive')}
+              className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white hover:bg-[var(--accent-hover)]"
+            >
+              <ArchiveRestore className="h-3.5 w-3.5" />
+              <span>Mở bài từ Kho lưu trữ ({archivedLessons.length})</span>
+            </button>
           </div>
         ) : activeLesson ? (
           <div>
@@ -494,6 +632,16 @@ export function GrammarHub({
                         ? 'Bỏ đánh dấu bài'
                         : 'Thuộc cả bài'}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void onToggleArchive([activeLesson.lessonNumber], true)}
+                    className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                    title="Cất bài ngữ pháp này vào Kho lưu trữ"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    <span>Cất vào kho</span>
                   </button>
                 </div>
               </div>

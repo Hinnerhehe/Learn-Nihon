@@ -8,6 +8,7 @@ import { decksRouter } from './routes/decks.js';
 import { grammarRouter } from './routes/grammar.js';
 import { kanjiRouter } from './routes/kanji.js';
 import { notebooklmRouter } from './routes/notebooklm.js';
+import { studyRouter } from './routes/study.js';
 import { ttsRouter } from './routes/tts.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,7 +18,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3001);
 
 app.use(cors());
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'kotoba-studio-api' });
@@ -27,14 +28,15 @@ app.use('/api/notebooklm', notebooklmRouter);
 app.use('/api/decks', decksRouter);
 app.use('/api/kanji', kanjiRouter);
 app.use('/api/grammar', grammarRouter);
+app.use('/api/study', studyRouter);
 app.use('/api/tts', ttsRouter);
 
 // Serve built web app in production mode if present
 const webDistDir = path.resolve(__dirname, '../../web/dist');
 if (fs.existsSync(webDistDir)) {
-  app.use(express.static(webDistDir));
+  app.use(express.static(webDistDir, { dotfiles: 'allow' }));
   app.get('/{*splat}', (_req, res) => {
-    res.sendFile(path.join(webDistDir, 'index.html'));
+    res.sendFile(path.join(webDistDir, 'index.html'), { dotfiles: 'allow' });
   });
 }
 

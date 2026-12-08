@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { recordStudyActivity } from '../storage/activitySync.js';
 import {
   createDeck,
   deleteDeck,
@@ -12,6 +11,7 @@ import {
   saveDeck,
   updateDeck,
 } from '../storage/decks.js';
+import { recordStudyReviewEvent } from '../storage/studySystem.js';
 import { QuizCardSchema } from '../types.js';
 import { enrichCardsWithReadings } from '../utils/japaneseReading.js';
 
@@ -99,7 +99,7 @@ const ReviewSchema = z.object({
   result: z.enum(['known', 'forgot']),
 });
 
-decksRouter.post('/:id/review', (req, res, next) => {
+decksRouter.post('/:id/review', async (req, res, next) => {
   try {
     const parsed = ReviewSchema.parse(req.body);
     const updated = recordCardReview(req.params.id, parsed.cardId, parsed.result);
@@ -107,8 +107,11 @@ decksRouter.post('/:id/review', (req, res, next) => {
       res.status(404).json({ error: 'Không tìm thấy bộ bài học.' });
       return;
     }
-    recordStudyActivity('vocab', parsed.result);
-    res.json(updated);
+    const studyOutcome = await recordStudyReviewEvent(
+      `vocab:${req.params.id}:${parsed.cardId}`,
+      parsed.result,
+    );
+    res.json({ ...updated, studyOutcome });
   } catch (err) {
     next(err);
   }

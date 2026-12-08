@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpRight,
   Download,
   Edit3,
@@ -7,6 +9,7 @@ import {
   PenLine,
   Play,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,12 +19,16 @@ import { StudyQuizMode } from './StudySession';
 
 interface DeckLibraryProps {
   decks: DeckSummary[];
+  archivedIds: string[];
+  initialView?: 'active' | 'archive';
   loading: boolean;
   searchQuery: string;
   onStartImport: () => void;
+  onStartQuickVocab: () => void;
   onOpenStudy: (deckId: string, initialMode?: StudyQuizMode) => void;
   onOpenEditor: (deckId: string) => void;
   onDeleteDeck: (deckId: string) => void;
+  onToggleArchive: (deckIds: string[], archived: boolean) => Promise<void>;
 }
 
 /** Shorten repetitive YouTube titles editorially while keeping full specificity */
@@ -53,15 +60,24 @@ function formatDeckDisplayTitle(deck: DeckSummary): {
 
 export function DeckLibrary({
   decks,
+  archivedIds,
+  initialView = 'active',
   loading,
   searchQuery,
   onStartImport,
+  onStartQuickVocab,
   onOpenStudy,
   onOpenEditor,
   onDeleteDeck,
+  onToggleArchive,
 }: DeckLibraryProps) {
+  const [view, setView] = useState<'active' | 'archive'>(initialView);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -73,35 +89,42 @@ export function DeckLibrary({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const totalCards = decks.reduce((sum, d) => sum + d.totalCards, 0);
-  const masteredCards = decks.reduce((sum, d) => sum + d.masteredCards, 0);
-  const dueCards = totalCards - masteredCards;
-  const completedLessons = decks.filter(
+  const archivedSet = useMemo(() => new Set(archivedIds), [archivedIds]);
+  const activeDecks = useMemo(() => decks.filter((d) => !archivedSet.has(d.id)), [decks, archivedSet]);
+  const archivedDecks = useMemo(() => decks.filter((d) => archivedSet.has(d.id)), [decks, archivedSet]);
+
+  // KPI metrics ONLY count active decks so untouched archived lessons never overwhelm you
+  const totalCards = activeDecks.reduce((sum, d) => sum + d.totalCards, 0);
+  const masteredCards = activeDecks.reduce((sum, d) => sum + d.masteredCards, 0);
+  const dueCards = Math.max(0, totalCards - masteredCards);
+  const completedLessons = activeDecks.filter(
     (d) => d.totalCards > 0 && d.masteredCards === d.totalCards,
   ).length;
   const masteryPct = totalCards > 0 ? Math.round((masteredCards / totalCards) * 100) : 0;
 
-  // Next recommended lesson (first lesson that still has unmastered cards)
   const nextRecommendedDeck = useMemo(
-    () => decks.find((d) => d.masteredCards < d.totalCards) ?? decks[0] ?? null,
-    [decks],
+    () => activeDecks.find((d) => d.masteredCards < d.totalCards) ?? activeDecks[0] ?? null,
+    [activeDecks],
   );
 
+  // Next sequential lesson waiting in Archive
+  const nextArchivedDeck = archivedDecks[0] ?? null;
+
+  const visibleBase = view === 'active' ? activeDecks : archivedDecks;
   const filteredDecks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return decks;
-    return decks.filter(
+    if (!q) return visibleBase;
+    return visibleBase.filter(
       (d) =>
         d.title.toLowerCase().includes(q) ||
         (d.lessonNumber !== null && `bài ${d.lessonNumber}`.includes(q)) ||
         d.previewVocab.some((v) => v.toLowerCase().includes(q)),
     );
-  }, [decks, searchQuery]);
+  }, [visibleBase, searchQuery]);
 
-  // Numbered lessons for the signature Lesson Mastery Map
-  const numberedDecks = useMemo(
-    () => decks.filter((d) => d.lessonNumber !== null),
-    [decks],
+  const numberedActiveDecks = useMemo(
+    () => activeDecks.filter((d) => d.lessonNumber !== null),
+    [activeDecks],
   );
 
   return (
@@ -113,28 +136,38 @@ export function DeckLibrary({
             Thư viện bài học
           </h1>
           <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
-            {totalCards === 0
-              ? 'Chưa có bộ đề nào. Nhập video bài học từ NotebookLM để tạo quiz.'
+            {activeDecks.length === 0
+              ? 'Chưa có bài nào trong danh sách Đang học. Mở 1 bài từ Kho lưu trữ để bắt đầu gọn nhẹ.'
               : dueCards > 0
                 ? nextRecommendedDeck
-                  ? `Gợi ý học tiếp: Bài ${nextRecommendedDeck.lessonNumber ?? ''} (${nextRecommendedDeck.totalCards - nextRecommendedDeck.masteredCards} thẻ chưa thuộc).`
-                  : `Còn ${dueCards.toLocaleString('vi-VN')} thẻ cần ôn tập trên ${decks.length} bài học.`
-                : `Đã hoàn thành toàn bộ ${totalCards.toLocaleString('vi-VN')} thẻ trong ${decks.length} bài học.`}
+                  ? `Đang tập trung vào ${activeDecks.length} bài (${dueCards} thẻ chưa thuộc). Gợi ý: Bài ${nextRecommendedDeck.lessonNumber ?? ''}.`
+                  : `Còn ${dueCards.toLocaleString('vi-VN')} thẻ chưa thuộc trong ${activeDecks.length} bài đang học.`
+                : `Đã hoàn thành toàn bộ ${totalCards.toLocaleString('vi-VN')} thẻ trong ${activeDecks.length} bài đang học!`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {nextRecommendedDeck && (
+          {activeDecks.length > 0 && (
             <button
               type="button"
-              onClick={() => onOpenStudy(nextRecommendedDeck.id)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
+              onClick={onStartQuickVocab}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[13px] font-medium text-[var(--accent)] transition-colors hover:bg-[#dceff4]"
             >
-              <Play className="h-3.5 w-3.5 fill-current text-[var(--accent)]" />
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Phiên nhanh 10 thẻ</span>
+            </button>
+          )}
+
+          {nextArchivedDeck && (
+            <button
+              type="button"
+              onClick={() => void onToggleArchive([nextArchivedDeck.id], false)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
+              title="Đưa bài kế tiếp từ Kho lưu trữ vào Đang học"
+            >
+              <ArchiveRestore className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>
-                {nextRecommendedDeck.lessonNumber
-                  ? `Học Bài ${nextRecommendedDeck.lessonNumber}`
-                  : 'Học tiếp'}
+                Mở tiếp {nextArchivedDeck.lessonNumber ? `Bài ${nextArchivedDeck.lessonNumber}` : 'bài mới'}
               </span>
             </button>
           )}
@@ -150,12 +183,13 @@ export function DeckLibrary({
         </div>
       </div>
 
-      {/* Overview Panel: Divided KPI Strip + Signature N4 Lesson Mastery Map */}
+      {/* Overview Panel: Divided KPI Strip (Active Lessons ONLY!) */}
       <div className="mt-6 rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
-        {/* 4-column divided KPI strip */}
         <div className="grid grid-cols-2 divide-y divide-[var(--rule)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-5">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Cần ôn tập</div>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">
+              Chưa thuộc (Đang học)
+            </div>
             <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
               {dueCards.toLocaleString('vi-VN')}
               <span className="ml-1.5 text-[13px] text-[var(--ink-muted)]">thẻ</span>
@@ -177,33 +211,35 @@ export function DeckLibrary({
           </div>
 
           <div className="p-5">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Tổng số thẻ</div>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Bài đang học</div>
             <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
-              {totalCards.toLocaleString('vi-VN')}
+              {activeDecks.length}
+              <span className="ml-1.5 text-[13px] text-[var(--ink-muted)]">
+                ({completedLessons} xong)
+              </span>
             </div>
           </div>
 
           <div className="border-l border-[var(--rule)] p-5 sm:border-l-0">
-            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Bài hoàn thành</div>
-            <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink)]">
-              {completedLessons}
-              <span className="ml-1 text-[14px] text-[var(--ink-muted)]">/ {decks.length}</span>
+            <div className="text-[12.5px] font-medium text-[var(--ink-muted)]">Kho lưu trữ</div>
+            <div className="num mt-1.5 text-[28px] font-normal leading-none text-[var(--ink-muted)]">
+              {archivedDecks.length}
+              <span className="ml-1.5 text-[13px] text-[var(--ink-faint)]">bài ẩn</span>
             </div>
           </div>
         </div>
 
-        {/* Signature Product Element: Interactive N4 Lesson Mastery Map */}
-        {numberedDecks.length > 0 && (
+        {/* Active Lesson Mastery Map (only active lessons to avoid clutter) */}
+        {numberedActiveDecks.length > 0 && view === 'active' && (
           <div className="border-t border-[var(--rule)] px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12.5px] font-medium text-[var(--ink-muted)]">
-                Lộ trình bài học (bấm số bài để vào học nhanh)
+                Các bài đang mở (bấm số bài để vào học nhanh)
               </span>
-              {/* Legend swatches matching the exact tile fills */}
               <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--ink-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-[3px] border border-[var(--border)] bg-[var(--raised)]" />
-                  <span>Chưa học</span>
+                  <span>Mới mở</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-[3px] border border-[var(--accent-border)] bg-[var(--accent-tint)]" />
@@ -217,7 +253,7 @@ export function DeckLibrary({
             </div>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {numberedDecks.map((d) => {
+              {numberedActiveDecks.map((d) => {
                 const isDone = d.totalCards > 0 && d.masteredCards === d.totalCards;
                 const inProgress = !isDone && (d.masteredCards > 0 || d.learningCards > 0);
                 let cellClass =
@@ -233,7 +269,7 @@ export function DeckLibrary({
                   <button
                     key={d.id}
                     type="button"
-                    onClick={() => onOpenStudy(d.id)}
+                    onClick={() => onOpenStudy(d.id, 'flashcard')}
                     title={`Bài ${d.lessonNumber}: đã thuộc ${d.masteredCards}/${d.totalCards} thẻ`}
                     className={`num inline-flex h-8 w-9 items-center justify-center rounded-[5px] border text-[12.5px] transition-colors ${cellClass}`}
                   >
@@ -246,13 +282,41 @@ export function DeckLibrary({
         )}
       </div>
 
-      {/* Lesson list */}
+      {/* Active / Archive Switch + Lesson List */}
       <div className="mt-6">
-        <div className="mb-2 flex items-center justify-between text-[12.5px] text-[var(--ink-muted)]">
-          <span>
-            {searchQuery.trim()
-              ? `Tìm thấy ${filteredDecks.length} / ${decks.length} bài học`
-              : `Danh sách ${decks.length} bài học`}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex overflow-hidden rounded-[7px] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[13px]">
+            <button
+              type="button"
+              onClick={() => setView('active')}
+              className={`num rounded-[5px] px-3 py-1 font-medium transition-colors ${
+                view === 'active'
+                  ? 'bg-[var(--surface)] text-[var(--ink)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              Đang học ({activeDecks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('archive')}
+              className={`num inline-flex items-center gap-1.5 rounded-[5px] px-3 py-1 font-medium transition-colors ${
+                view === 'archive'
+                  ? 'bg-[var(--surface)] text-[var(--ink)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              <span>Kho lưu trữ ({archivedDecks.length})</span>
+            </button>
+          </div>
+
+          <span className="text-[12.5px] text-[var(--ink-muted)]">
+            {view === 'archive'
+              ? 'Bài trong kho được ẩn khỏi Phiên nhanh và không cộng vào số thẻ chưa thuộc.'
+              : searchQuery.trim()
+                ? `Tìm thấy ${filteredDecks.length} bài khớp "${searchQuery}"`
+                : 'Chỉ hiện các bài bạn đang theo học để giữ đầu óc gọn nhẹ.'}
           </span>
         </div>
 
@@ -280,12 +344,39 @@ export function DeckLibrary({
           </div>
         ) : filteredDecks.length === 0 ? (
           <div className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-5 py-9 text-center text-[13.5px] text-[var(--ink-muted)]">
-            Không có bài học nào khớp với từ khoá "{searchQuery}".
+            {searchQuery.trim() ? (
+              <>
+                Không có bài học nào trong mục {view === 'active' ? 'Đang học' : 'Kho lưu trữ'} khớp "{searchQuery}".
+                <button
+                  type="button"
+                  onClick={() => setView(view === 'active' ? 'archive' : 'active')}
+                  className="ml-2 font-medium text-[var(--accent)] hover:underline"
+                >
+                  Tìm bên {view === 'active' ? 'Kho lưu trữ' : 'Đang học'} →
+                </button>
+              </>
+            ) : view === 'active' ? (
+              <div>
+                <p>Chưa có bài học nào trong mục Đang học.</p>
+                {archivedDecks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setView('archive')}
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white hover:bg-[var(--accent-hover)]"
+                  >
+                    <ArchiveRestore className="h-3.5 w-3.5" />
+                    <span>Mở bài từ Kho lưu trữ ({archivedDecks.length})</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              'Kho lưu trữ đang trống — tất cả các bài học đều đang được mở.'
+            )}
           </div>
         ) : (
           <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface)]">
             {/* Desktop table header */}
-            <div className="hidden grid-cols-[72px_1fr_176px_172px] items-center border-b border-[var(--border)] px-4 py-2.5 text-[12px] text-[var(--ink-muted)] md:grid">
+            <div className="hidden grid-cols-[72px_1fr_176px_228px] items-center border-b border-[var(--border)] px-4 py-2.5 text-[12px] text-[var(--ink-muted)] md:grid">
               <div>Bài</div>
               <div>Nội dung & từ vựng tiêu biểu</div>
               <div className="text-right">Tiến độ thuộc</div>
@@ -300,11 +391,12 @@ export function DeckLibrary({
                     : 0;
                 const { badge, heading, edition } = formatDeckDisplayTitle(deck);
                 const menuOpen = openMenuId === deck.id;
+                const isArchived = archivedSet.has(deck.id);
 
                 return (
                   <div
                     key={deck.id}
-                    className="group relative flex flex-col gap-3 px-4 py-3.5 transition-colors first:rounded-t-[8px] last:rounded-b-[8px] hover:bg-[#fafbfc] md:grid md:grid-cols-[72px_1fr_176px_172px] md:items-center md:gap-4"
+                    className="group relative flex flex-col gap-3 px-4 py-3.5 transition-colors first:rounded-t-[8px] last:rounded-b-[8px] hover:bg-[#fafbfc] md:grid md:grid-cols-[72px_1fr_176px_228px] md:items-center md:gap-4"
                   >
                     {/* Lesson badge */}
                     <div className="flex items-center justify-between md:block">
@@ -324,7 +416,6 @@ export function DeckLibrary({
                         <span className="text-[12px] text-[var(--ink-muted)]">—</span>
                       )}
 
-                      {/* Mobile compact progress */}
                       <span className="num text-[12.5px] text-[var(--ink-muted)] md:hidden">
                         <strong className="font-medium text-[var(--ink)]">
                           {deck.masteredCards}
@@ -338,7 +429,7 @@ export function DeckLibrary({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => onOpenStudy(deck.id)}
+                          onClick={() => onOpenStudy(deck.id, 'flashcard')}
                           className="truncate text-left text-[14.5px] font-medium text-[var(--ink)] hover:text-[var(--accent)]"
                         >
                           {heading}
@@ -376,26 +467,48 @@ export function DeckLibrary({
                       </div>
                     </div>
 
-                    {/* Clean primary row action + quick listening button + quiet overflow menu */}
+                    {/* Row action: Learn + Listening + Archive toggle + overflow menu */}
                     <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudy(deck.id, 'flashcard')}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--raised)]"
-                      >
-                        <Play className="h-3 w-3 fill-current text-[var(--accent)]" />
-                        <span>Học bài</span>
-                      </button>
+                      {isArchived ? (
+                        <button
+                          type="button"
+                          onClick={() => void onToggleArchive([deck.id], false)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[#dceff4]"
+                        >
+                          <ArchiveRestore className="h-3.5 w-3.5" />
+                          <span>Đưa vào đang học</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenStudy(deck.id, 'flashcard')}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--raised)]"
+                          >
+                            <Play className="h-3 w-3 fill-current text-[var(--accent)]" />
+                            <span>Học bài</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudy(deck.id, 'listen-choice')}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]"
-                        title="Luyện nghe bài này (Nghe chọn từ / Chép câu)"
-                        aria-label="Luyện nghe bài này"
-                      >
-                        <Headphones className="h-3.5 w-3.5" />
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenStudy(deck.id, 'listen-choice')}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]"
+                            title="Luyện nghe bài này (Nghe chọn từ / Chép câu)"
+                            aria-label="Luyện nghe bài này"
+                          >
+                            <Headphones className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void onToggleArchive([deck.id], true)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--ink)]"
+                            title="Cất bài này vào Kho lưu trữ"
+                          >
+                            <Archive className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
 
                       <div className="relative">
                         <button
@@ -434,6 +547,36 @@ export function DeckLibrary({
                             </button>
 
                             <div className="my-1 border-t border-[var(--rule)]" />
+
+                            {isArchived && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onOpenStudy(deck.id, 'flashcard');
+                                }}
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--ink)] hover:bg-[var(--raised)]"
+                              >
+                                <Play className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                                <span>Xem / học thử bài này</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void onToggleArchive([deck.id], !isArchived);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--ink)] hover:bg-[var(--raised)]"
+                            >
+                              {isArchived ? (
+                                <ArchiveRestore className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                              ) : (
+                                <Archive className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                              )}
+                              <span>{isArchived ? 'Đưa vào đang học' : 'Cất vào Kho lưu trữ'}</span>
+                            </button>
 
                             <button
                               type="button"

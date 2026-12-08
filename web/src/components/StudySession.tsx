@@ -43,12 +43,19 @@ import {
   WordChoiceAudioSource,
   WordChoiceOptionDisplay,
 } from './ListeningWordChoice';
+import { playSoftMiss, playSuccessChime } from '../utils/focusAudio';
+import { FocusBar } from './FocusBar';
 
 export type StudyQuizMode = 'flashcard' | 'typing' | 'listen-choice' | 'listen-dictation';
 
 interface StudySessionProps {
   deck: Deck;
   initialMode?: StudyQuizMode;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+  todayReviews?: number;
+  dailyGoal?: number;
+  todayGoalMet?: boolean;
   onBack: () => void;
   onEditDeck: () => void;
   onRecordReview: (cardId: string, result: 'known' | 'forgot') => Promise<void>;
@@ -82,11 +89,17 @@ function shuffleArray<T>(items: T[]): T[] {
 export function StudySession({
   deck,
   initialMode = 'flashcard',
+  focusMode,
+  onToggleFocusMode,
+  todayReviews,
+  dailyGoal,
+  todayGoalMet,
   onBack,
   onEditDeck,
   onRecordReview,
   onResetProgress,
 }: StudySessionProps) {
+  const [combo, setCombo] = useState(0);
   const [quizMode, setQuizMode] = useState<StudyQuizMode>(initialMode);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [shuffled, setShuffled] = useState(false);
@@ -218,6 +231,14 @@ export function StudySession({
       setGrading(true);
       try {
         await onRecordReview(currentCard.id, result);
+        if (result === 'known') {
+          const nextCombo = combo + 1;
+          setCombo(nextCombo);
+          playSuccessChime(nextCombo);
+        } else {
+          setCombo(0);
+          playSoftMiss();
+        }
         setSessionGrades((prev) => ({ ...prev, [currentCard.id]: result }));
         stopJapaneseAudio();
         setCurrentIdx((i) => i + 1);
@@ -228,7 +249,7 @@ export function StudySession({
         setGrading(false);
       }
     },
-    [currentCard, grading, onRecordReview],
+    [currentCard, grading, onRecordReview, combo],
   );
 
   const handleTypingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -275,6 +296,14 @@ export function StudySession({
         if (syncListeningProgress) {
           await onRecordReview(currentCard.id, result);
         }
+        if (result === 'known') {
+          const nextCombo = combo + 1;
+          setCombo(nextCombo);
+          playSuccessChime(nextCombo);
+        } else {
+          setCombo(0);
+          playSoftMiss();
+        }
         setSessionGrades((prev) => ({ ...prev, [currentCard.id]: result }));
         if (result === 'forgot') {
           setWrongListeningIds((prev) =>
@@ -287,7 +316,7 @@ export function StudySession({
         setGrading(false);
       }
     },
-    [currentCard, grading, syncListeningProgress, onRecordReview],
+    [currentCard, grading, syncListeningProgress, onRecordReview, combo],
   );
 
   const switchQuizMode = useCallback(
@@ -416,6 +445,19 @@ export function StudySession({
             <span>Học lại từ đầu</span>
           </button>
         </div>
+      </div>
+
+      {/* Focus Mode + Sprint Timer + Ambient Audio Bar */}
+      <div className="mt-3">
+        <FocusBar
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          combo={combo}
+          todayReviews={todayReviews}
+          dailyGoal={dailyGoal}
+          todayGoalMet={todayGoalMet}
+          defaultSprintMinutes={10}
+        />
       </div>
 
       {/* Controls toolbar */}

@@ -1,7 +1,7 @@
-import { BookOpen, Download, FileText, GraduationCap, Languages, RefreshCw, X } from 'lucide-react';
+import { BookOpen, Compass, Download, FileText, GraduationCap, Languages, RefreshCw, X } from 'lucide-react';
 import { AuthStatus } from '../types';
 
-export type NavTab = 'library' | 'kanji' | 'kanji-study' | 'grammar' | 'import' | 'study' | 'editor';
+export type NavTab = 'today' | 'quick' | 'library' | 'kanji' | 'kanji-study' | 'grammar' | 'import' | 'study' | 'editor';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -65,6 +65,11 @@ export function Sidebar({
     icon: typeof BookOpen;
   }> = [
     {
+      id: 'today',
+      label: 'Hôm nay',
+      icon: Compass,
+    },
+    {
       id: 'library',
       label: 'Thư viện bài học',
       icon: BookOpen,
@@ -126,6 +131,7 @@ export function Sidebar({
             const Icon = item.icon;
             const isActive =
               activeTab === item.id ||
+              (item.id === 'today' && activeTab === 'quick') ||
               (item.id === 'library' && activeTab === 'editor') ||
               (item.id === 'kanji' && activeTab === 'kanji-study');
             return (

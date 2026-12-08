@@ -6,6 +6,7 @@ import {
   setGrammarLessonMastered,
   setGrammarPointMastered,
 } from '../storage/grammar.js';
+import { recordStudyReviewEvent } from '../storage/studySystem.js';
 
 export const grammarRouter = Router();
 
@@ -18,14 +19,15 @@ const TogglePointSchema = z.object({
   mastered: z.boolean(),
 });
 
-grammarRouter.post('/toggle', (req, res, next) => {
+grammarRouter.post('/toggle', async (req, res, next) => {
   try {
     const parsed = TogglePointSchema.parse(req.body);
     const updated = setGrammarPointMastered(parsed.pointId, parsed.mastered);
-    if (parsed.mastered) {
-      recordStudyActivity('grammar', 'known');
-    }
-    res.json(updated);
+    const studyOutcome = await recordStudyReviewEvent(
+      `grammar:${parsed.pointId}`,
+      parsed.mastered ? 'known' : 'forgot',
+    );
+    res.json({ ...updated, studyOutcome });
   } catch (err) {
     next(err);
   }

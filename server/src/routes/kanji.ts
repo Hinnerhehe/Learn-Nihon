@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { recordStudyActivity } from '../storage/activitySync.js';
 import {
   getKanjiStudyBatch,
   listKanjiLessons,
   recordKanjiReview,
   resetKanjiLessonProgress,
 } from '../storage/kanji.js';
+import { recordStudyReviewEvent } from '../storage/studySystem.js';
 
 export const kanjiRouter = Router();
 
@@ -38,12 +38,12 @@ const KanjiReviewSchema = z.object({
   result: z.enum(['known', 'forgot']),
 });
 
-kanjiRouter.post('/review', (req, res, next) => {
+kanjiRouter.post('/review', async (req, res, next) => {
   try {
     const parsed = KanjiReviewSchema.parse(req.body);
     const updated = recordKanjiReview(parsed.kanji, parsed.result);
-    recordStudyActivity('kanji', parsed.result);
-    res.json({ kanji: parsed.kanji, progress: updated });
+    const studyOutcome = await recordStudyReviewEvent(`kanji:${parsed.kanji}`, parsed.result);
+    res.json({ kanji: parsed.kanji, progress: updated, studyOutcome });
   } catch (err) {
     next(err);
   }
